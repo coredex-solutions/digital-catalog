@@ -296,10 +296,10 @@ body:has(.platform) {
 
 /* ============================================
    Diner menu theme (/c/[slug])
-   Cool Core Commerce neutrals (DESIGN.md §3) as the default guest theme. Scoped to .menu so the admin
+   Cool Core Shop neutrals (DESIGN.md §3) as the default guest theme. Scoped to .menu so the admin
    and landing pages are unaffected. Each restaurant contributes only its brand colour: --brand,
    --brand-fg, --brand-ink-*, --brand-soft-* are injected by src/app/c/[slug]/_lib/theme.ts with
-   checked contrast (default brand: Core Commerce violet). Keep the light/dark backgrounds in sync
+   checked contrast (default brand: Core Shop violet). Keep the light/dark backgrounds in sync
    with theme.ts.
    ============================================ */
 .menu {

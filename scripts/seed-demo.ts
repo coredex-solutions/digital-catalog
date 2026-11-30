@@ -26,7 +26,7 @@ const db = createClient({
 const SLUG = 'demo';
 const CATALOG_ID = 'demo-catalog-001';
 const ADMIN_EMAIL = 'demo@example.com';
-// Orders and calls from the demo go to the Core Commerce sales number
+// Orders and calls from the demo go to the Core Shop sales number
 // (NEXT_PUBLIC_SALES_WHATSAPP in .env, the same number as the marketing site; read after dotenv)
 const SALES_DIGITS = (process.env.NEXT_PUBLIC_SALES_WHATSAPP || '').replace(/\D/g, '');
 if (!SALES_DIGITS) console.warn('NEXT_PUBLIC_SALES_WHATSAPP is not set: the demo pages get the old placeholder number.');
@@ -167,8 +167,8 @@ const FAQS = [
         ar: ['كيف يمكنني الدفع؟', 'نقداً بالدولار أو بالليرة، أو بالبطاقة عند التسليم، أو عبر Whish. الأسعار معروضة بالدولار وبالليرة حسب السعر المذكور في القائمة.'],
     },
     {
-        en: ['Is this a real restaurant?', 'No. This is a Core Commerce demo menu so you can try ordering. Orders sent from it go to the Coredex team.'],
-        ar: ['هل هذا مطعم حقيقي؟', 'لا. هذه قائمة تجريبية من Core Commerce لتجربة الطلب. الطلبات المرسلة منها تصل إلى فريق Core Commerce.'],
+        en: ['Is this a real restaurant?', 'No. This is a Core Shop demo menu so you can try ordering. Orders sent from it go to the Coredex team.'],
+        ar: ['هل هذا مطعم حقيقي؟', 'لا. هذه قائمة تجريبية من Core Shop لتجربة الطلب. الطلبات المرسلة منها تصل إلى فريق Core Shop.'],
     },
 ];
 
@@ -199,9 +199,9 @@ async function seedDemo() {
                   VALUES (?, ?, ?, ?, ?, ?, 'restaurant', ?, ?, ?, ?, ?, 1, ?, ?)`,
             args: [
                 CATALOG_ID, SLUG, 'Sofra', 'Sofra', 'سفرة', '',
-                `Lebanese mezze, grills and sandwiches. A Core Commerce demo menu.${OFFER.en}`,
-                `Lebanese mezze, grills and sandwiches. A Core Commerce demo menu.${OFFER.en}`,
-                `مازة ومشاوي وسندويشات لبنانية. قائمة تجريبية من Core Commerce.${OFFER.ar}`,
+                `Lebanese mezze, grills and sandwiches. A Core Shop demo menu.${OFFER.en}`,
+                `Lebanese mezze, grills and sandwiches. A Core Shop demo menu.${OFFER.en}`,
+                `مازة ومشاوي وسندويشات لبنانية. قائمة تجريبية من Core Shop.${OFFER.ar}`,
                 '',
                 '/landing/hummus.png', now, now,
             ],
@@ -225,8 +225,8 @@ async function seedDemo() {
                 'We deliver within Beirut every day until closing.',
                 'نوصل داخل بيروت كل يوم حتى الإغلاق.',
                 JSON.stringify(DELIVERY), JSON.stringify(PAYMENT),
-                'Sofra · Core Commerce demo menu', 'Try a Core Commerce QR menu: Lebanese dishes priced in dollars and pounds, ordered through WhatsApp.',
-                'سفرة · قائمة Core Commerce التجريبية', 'جرّب قائمة QR من Core Commerce: أطباق لبنانية بالدولار والليرة، والطلب عبر واتساب.',
+                'Sofra · Core Shop demo menu', 'Try a Core Shop QR menu: Lebanese dishes priced in dollars and pounds, ordered through WhatsApp.',
+                'سفرة · قائمة Core Shop التجريبية', 'جرّب قائمة QR من Core Shop: أطباق لبنانية بالدولار والليرة، والطلب عبر واتساب.',
                 '', '',
             ],
         },

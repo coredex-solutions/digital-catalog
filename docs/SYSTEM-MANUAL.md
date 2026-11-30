@@ -1,12 +1,12 @@
-# Core Commerce: System Manual
+# Core Shop: System Manual
 
 As of 19 November 2026. Live, editable copy: https://claude.ai/artifact/N6cNK36efMs4q4gEe9hQBW
 
-## What Core Commerce is
+## What Core Shop is
 
 The product is built and tested; what remains before selling is putting it on the server, filling in a few business details, and testing on real phones.
 
-Core Commerce, by Coredex Solutions, gives a Lebanese business its own page that customers open from a QR code, a link or Instagram. On that page customers can browse, order, book or reserve, in Arabic or English. Orders reach the owner on WhatsApp and are also saved in the owner's dashboard.
+Core Shop, by Coredex Solutions, gives a Lebanese business its own page that customers open from a QR code, a link or Instagram. On that page customers can browse, order, book or reserve, in Arabic or English. Orders reach the owner on WhatsApp and are also saved in the owner's dashboard.
 
 It serves five kinds of business:
 
@@ -16,7 +16,7 @@ It serves five kinds of business:
 - Services such as salons and clinics
 - Stays such as chalets and guesthouses
 
-The business pays a yearly plan and Core Commerce takes no commission on orders.
+The business pays a yearly plan and Core Shop takes no commission on orders.
 
 ## What the customer sees
 
@@ -73,7 +73,7 @@ If a plan runs out and is not renewed, the page goes offline after 7 days. Owner
 
 ## Demo pages
 
-Five demo businesses show prospects what Core Commerce does, one for each business type. Orders sent from them go to the Coredex sales WhatsApp number, and Whish payments name the same number.
+Five demo businesses show prospects what Core Shop does, one for each business type. Orders sent from them go to the Coredex sales WhatsApp number, and Whish payments name the same number.
 
 | Demo | Address | What to try |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ No features are missing for launch. What is missing is the live setup, a few bus
 | What is missing | Why it matters | Who |
 | --- | --- | --- |
 | AI keys (Google Gemini, Groq) | Without Gemini, AI photos, menu import and the AI assistant are off; without Groq, About-page writing and voice questions are off | You |
-| Demo pages have no loyalty card or OMT yet (delivery areas, Whish and coupons are set up) | Businesses trying the demos see most, not all, of what sets Core Commerce apart | Claude, if wanted |
+| Demo pages have no loyalty card or OMT yet (delivery areas, Whish and coupons are set up) | Businesses trying the demos see most, not all, of what sets Core Shop apart | Claude, if wanted |
 | Subscription receipts | Owners paying by Whish or OMT will ask for a receipt; today this is manual | You decide, Claude can build |
 | 5 to 10 pilot businesses | Real quotes and photos for the landing page, which has no testimonials yet | You |
 | Sales materials: the pitch decks and launch checklist were deleted | Needed for meetings with businesses | Claude can rebuild |

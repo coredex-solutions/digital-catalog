@@ -1,4 +1,4 @@
-// The Core Commerce logo: a shopfront (awning over a shop with a door) in white on the brand
+// The Core Shop logo: a shopfront (awning over a shop with a door) in white on the brand
 // gradient square. The same drawing is in src/app/icon.svg and the PNG app icons.
 
 /** The shopfront drawn in a 100×100 box, for use on the gradient square */

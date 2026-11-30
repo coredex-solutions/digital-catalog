@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 
 const LIGHT_BG = "#F7F8FC"; // must match --menu-bg in globals.css
 const DARK_BG = "#100F1F"; // must match --menu-bg in [data-theme="dark"]
-const FALLBACK_BRAND = "#4028C9"; // Core Commerce violet
+const FALLBACK_BRAND = "#4028C9"; // Core Shop violet
 
 type RGB = [number, number, number];
 

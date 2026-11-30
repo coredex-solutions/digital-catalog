@@ -31,7 +31,7 @@ const db = createClient({
     authToken: process.env.TURSO_AUTH_TOKEN,
 });
 
-// Orders and calls from the demos go to the Core Commerce sales number (same as the restaurant demo)
+// Orders and calls from the demos go to the Core Shop sales number (same as the restaurant demo)
 // (NEXT_PUBLIC_SALES_WHATSAPP in .env, the same number as the marketing site; read after dotenv)
 const SALES_DIGITS = (process.env.NEXT_PUBLIC_SALES_WHATSAPP || '').replace(/\D/g, '');
 if (!SALES_DIGITS) console.warn('NEXT_PUBLIC_SALES_WHATSAPP is not set: the demo pages get the old placeholder number.');
@@ -70,7 +70,7 @@ const DEMOS: Demo[] = [
     {
         slug: 'demo-cafe', id: 'demo-cafe-001', module: 'cafe', subType: 'cafe',
         name: { en: 'Fincan', ar: 'فنجان' },
-        description: { en: 'Coffee, sweets and morning bakes. A Core Commerce demo café.', ar: 'قهوة وحلويات ومخبوزات الصباح. مقهى تجريبي من Core Commerce.' },
+        description: { en: 'Coffee, sweets and morning bakes. A Core Shop demo café.', ar: 'قهوة وحلويات ومخبوزات الصباح. مقهى تجريبي من Core Shop.' },
         orderTypes: 'takeaway,dine_in,delivery', color: '#7A4B2A', hours: [7, 22],
         deliveryNote: { en: 'We deliver near Hamra from 7 am to 10 pm.', ar: 'نوصل إلى المناطق القريبة من الحمرا من 7 صباحاً حتى 10 مساءً.' },
         delivery: {
@@ -104,7 +104,7 @@ const DEMOS: Demo[] = [
     {
         slug: 'demo-shop', id: 'demo-shop-001', module: 'shop', subType: 'gifts',
         name: { en: 'Souk Box', ar: 'صندوق السوق' },
-        description: { en: 'Lebanese gifts and home goods. A Core Commerce demo shop.', ar: 'هدايا ومنتجات منزلية لبنانية. متجر تجريبي من Core Commerce.' },
+        description: { en: 'Lebanese gifts and home goods. A Core Shop demo store.', ar: 'هدايا ومنتجات منزلية لبنانية. متجر تجريبي من Core Shop.' },
         orderTypes: 'delivery,pickup', color: '#1F6F5C', hours: [10, 20], closedDays: ['Sunday'],
         deliveryNote: { en: 'Delivery across Lebanon in 1 to 3 days. Free on orders of $60 or more.', ar: 'توصيل إلى كل لبنان خلال 1 إلى 3 أيام. مجاني للطلبات من 60$ وما فوق.' },
         delivery: {
@@ -147,7 +147,7 @@ const DEMOS: Demo[] = [
     {
         slug: 'demo-services', id: 'demo-services-001', module: 'services', subType: 'beauty',
         name: { en: 'Lina Beauty Studio', ar: 'ستوديو لينا للتجميل' },
-        description: { en: 'Hair, nails and skin care. A Core Commerce demo services page.', ar: 'شعر وأظافر وعناية بالبشرة. صفحة خدمات تجريبية من Core Commerce.' },
+        description: { en: 'Hair, nails and skin care. A Core Shop demo services page.', ar: 'شعر وأظافر وعناية بالبشرة. صفحة خدمات تجريبية من Core Shop.' },
         orderTypes: 'at_location,home_visit', color: '#9B2C6B', hours: [9, 19], closedDays: ['Sunday'],
         payments: ['cash', 'card', 'whish'],
         coupons: [{ code: 'FIRSTVISIT', kind: 'percent', value: 15 }],
@@ -178,7 +178,7 @@ const DEMOS: Demo[] = [
     {
         slug: 'demo-stays', id: 'demo-stays-001', module: 'stays', subType: 'guesthouse',
         name: { en: 'Beit Sama', ar: 'بيت سما' },
-        description: { en: 'A stone guesthouse and sea chalets in Batroun. A Core Commerce demo stay.', ar: 'بيت ضيافة حجري وشاليهات على البحر في البترون. إقامة تجريبية من Core Commerce.' },
+        description: { en: 'A stone guesthouse and sea chalets in Batroun. A Core Shop demo stay.', ar: 'بيت ضيافة حجري وشاليهات على البحر في البترون. إقامة تجريبية من Core Shop.' },
         orderTypes: 'stay', color: '#1F6F78', hours: [0, 24],
         // The deposit is usually sent by Whish
         payments: ['whish', 'cash'],
@@ -268,7 +268,7 @@ async function seed(demo: Demo) {
             args: [demo.id, demo.color, LBP_RATE, now, demo.orderTypes,
                 demo.deliveryNote?.en ?? null, demo.deliveryNote?.ar ?? null, moduleDef.tableBooking ? 1 : 0,
                 delivery ? JSON.stringify(delivery) : null, JSON.stringify(payment),
-                `${demo.name.en} · Core Commerce demo`, demo.description.en, `${demo.name.ar} · تجربة Core Commerce`, demo.description.ar],
+                `${demo.name.en} · Core Shop demo`, demo.description.en, `${demo.name.ar} · تجربة Core Shop`, demo.description.ar],
         },
         {
             sql: `INSERT INTO catalog_contact (catalog_id, phone_primary, phone_whatsapp, email,

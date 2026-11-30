@@ -19,7 +19,7 @@ export default async function AccountLayout({ children }: { children: React.Reac
         </Link>
         <Link href="/" className="flex items-center gap-2 font-semibold">
           <BrandMark />
-          <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Commerce</span>
+          <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Shop</span>
         </Link>
         <div className="ms-auto">
           <SiteLanguageToggle current={lang} label={t.language} />

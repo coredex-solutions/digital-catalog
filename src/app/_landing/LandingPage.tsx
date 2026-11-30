@@ -78,7 +78,7 @@ export const LANDING_PATH: Record<SiteLang, string> = { en: "/", ar: "/ar/" };
 
 /** Share card for links in WhatsApp, social apps and search (made from the live demo menu) */
 export function shareImage(lang: SiteLang) {
-  return { url: `/og/core-commerce-${lang}.jpg`, width: 1200, height: 630, alt: getSiteCopy(lang).metaTitle };
+  return { url: `/og/core-shop-${lang}.jpg`, width: 1200, height: 630, alt: getSiteCopy(lang).metaTitle };
 }
 
 export function landingMetadata(lang: SiteLang): Metadata {
@@ -97,7 +97,7 @@ export function landingMetadata(lang: SiteLang): Metadata {
       url: LANDING_PATH[lang],
       locale: lang === "ar" ? "ar_LB" : "en_US",
       alternateLocale: lang === "ar" ? "en_US" : "ar_LB",
-      siteName: "Core Commerce",
+      siteName: "Core Shop",
       images: [shareImage(lang)],
     },
     twitter: { card: "summary_large_image", title: t.metaTitle, description: t.metaDescription, images: [shareImage(lang)] },
@@ -333,7 +333,7 @@ export async function LandingPage({ lang }: { lang: SiteLang }) {
           <Link href={LANDING_PATH[lang]} className="flex items-center gap-2 font-semibold">
             {/* The logo square is left out on the narrowest phones (under 360px), so the name and buttons fit */}
             <BrandMark className="hidden h-8 w-8 min-[360px]:flex" />
-            <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Commerce</span>
+            <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Shop</span>
           </Link>
           <nav aria-label="Main" className="ms-6 hidden items-center gap-1 lg:flex">
             {[
@@ -612,7 +612,7 @@ export async function LandingPage({ lang }: { lang: SiteLang }) {
           <div className="col-span-3 max-w-xs md:col-span-1">
             <Link href={LANDING_PATH[lang]} className="inline-flex items-center gap-2 font-semibold">
               <BrandMark />
-              <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Commerce</span>
+              <span dir="ltr" className="whitespace-nowrap text-ui-primary">Core Shop</span>
             </Link>
             <p className="mt-3 text-sm text-ui-muted">{t.footer.tagline}</p>
             <div className="mt-4 flex flex-col gap-2 text-sm">

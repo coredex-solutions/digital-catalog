@@ -116,7 +116,7 @@ export const CATALOG_THEMES: CatalogTheme[] = [
     {
         id: "coredex-violet",
         name: "Core Violet",
-        description: "Violet buttons on cool, quiet neutrals. The default Core Commerce look.",
+        description: "Violet buttons on cool, quiet neutrals. The default Core Shop look.",
         light: {
             primary: "#4028C9",
             secondary: "#221E84",

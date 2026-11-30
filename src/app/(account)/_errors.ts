@@ -15,7 +15,7 @@ const AR: Record<string, string> = {
   "Enter your email and password.": "أدخل البريد الإلكتروني وكلمة المرور.",
   "That email and password don’t match.": "البريد الإلكتروني وكلمة المرور غير متطابقين.",
   "Your access has been paused. Ask the restaurant owner to turn it back on.": "تم إيقاف وصولك مؤقتاً. اطلب من صاحب المطعم إعادة تفعيله.",
-  "This restaurant is suspended. Contact Core Commerce.": "هذا المطعم موقوف حالياً. تواصل مع Core Commerce.",
+  "This restaurant is suspended. Contact Core Shop.": "هذا المطعم موقوف حالياً. تواصل مع Core Shop.",
   "Sign-in failed. Please try again.": "تعذّر تسجيل الدخول. حاول مرة أخرى.",
 
   // Forgot and reset password

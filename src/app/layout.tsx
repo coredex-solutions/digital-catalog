@@ -8,26 +8,26 @@ const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000").re
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: "Core Commerce: online menus, stores and service pages in Arabic and English",
-    template: "%s | Core Commerce",
+    default: "Core Shop: online menus, stores and service pages in Arabic and English",
+    template: "%s | Core Shop",
   },
   description:
     "Your menu, store or services page, opened from a QR code or a link. Arabic and English, prices in dollars and Lebanese pounds, and every order saved and sent to your WhatsApp.",
   keywords: ["QR menu", "online store", "digital menu", "Lebanon", "booking", "WhatsApp ordering", "Arabic English"],
-  creator: "Core Commerce",
-  publisher: "Core Commerce",
+  creator: "Core Shop",
+  publisher: "Core Shop",
   openGraph: {
     type: "website",
     locale: "en_US",
-    title: "Core Commerce: online menus, stores and service pages in Arabic and English",
+    title: "Core Shop: online menus, stores and service pages in Arabic and English",
     description: "Menus, stores and service pages in Arabic and English, with dollar and pound prices and orders saved and sent to WhatsApp.",
-    siteName: "Core Commerce",
-    images: [{ url: "/og/core-commerce-en.jpg", width: 1200, height: 630, alt: "Core Commerce: online menus, stores and service pages in Arabic and English" }],
+    siteName: "Core Shop",
+    images: [{ url: "/og/core-shop-en.jpg", width: 1200, height: 630, alt: "Core Shop: online menus, stores and service pages in Arabic and English" }],
   },
   twitter: {
     card: "summary_large_image",
-    images: ["/og/core-commerce-en.jpg"],
-    title: "Core Commerce",
+    images: ["/og/core-shop-en.jpg"],
+    title: "Core Shop",
     description: "Online menus, stores and service pages for restaurants, cafés, shops and services.",
   },
 };

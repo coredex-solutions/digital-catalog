@@ -8,7 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="32" height="32" rx="7" fill="url(#g)"/>
-  <!-- Core Commerce shopfront (same drawing as src/app/_landing/BrandMark.tsx) -->
+  <!-- Core Shop shopfront (same drawing as src/app/_landing/BrandMark.tsx) -->
   <g transform="translate(4.8 4.8) scale(0.224)">
     <path d="M24 16 H76 L84 34 H16 Z" fill="#FFFFFF"/>
     <path d="M16 34 a11.33 11.33 0 0 0 22.67 0 a11.33 11.33 0 0 0 22.67 0 a11.33 11.33 0 0 0 22.66 0 Z" fill="#FFFFFF" opacity="0.85"/>

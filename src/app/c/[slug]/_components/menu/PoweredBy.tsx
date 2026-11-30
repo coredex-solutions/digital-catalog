@@ -2,11 +2,11 @@
 
 import { useCatalog } from "../../_providers/CatalogProvider";
 
-// The Core Commerce home page in the page's language (absolute when the site address is set,
-// so the link still goes to Core Commerce if a business page is ever served on its own domain)
+// The Core Shop home page in the page's language (absolute when the site address is set,
+// so the link still goes to Core Shop if a business page is ever served on its own domain)
 const SITE = (process.env.NEXT_PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 
-/** "Menu by Core Commerce", linking to the Core Commerce home page */
+/** "Menu by Core Shop", linking to the Core Shop home page */
 export function PoweredBy({ className = "" }: { className?: string }) {
   const { t, lang } = useCatalog();
   return (
