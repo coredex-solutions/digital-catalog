@@ -16,6 +16,41 @@ import { parseBookingConfig } from "@/lib/orders/slots";
 import { parseStayConfig } from "@/lib/orders/stays";
 import { invalidMarketingFields, parseMarketingConfig } from "@/lib/marketing";
 import { parseInvoiceConfig } from "@/lib/orders/invoice";
+import { getFullCatalogData } from "@/lib/catalog/queries";
+import { buildProductFeed, feedUrl } from "@/lib/catalog/product-feed";
+import { getPriceConfig } from "@/lib/catalog/price";
+import { localized } from "@/lib/catalog/localized";
+import { moduleInfo } from "@/lib/modules/resolve";
+import { getBaseUrl } from "@/lib/utils/base-url";
+import { baseMenuLanguage } from "@/lib/catalog/addresses";
+import { getMenuLanguages } from "@/app/c/[slug]/_lib/locale";
+
+/**
+ * The shop's product feed for Settings → Marketing: its address in each language and how many
+ * published products it carries (and leaves out for want of a photo). Null for other modules.
+ */
+async function productFeedInfo(request: NextRequest, slug: string) {
+  const data = await getFullCatalogData(slug);
+  if (!data || getModule(data.catalog).id !== "shop") return null;
+  const siteUrl = getBaseUrl(request);
+  // The languages and base language exactly as the public pages work them out
+  const enabled = getMenuLanguages(data.settings?.enabled_languages);
+  const defaultLanguage = data.settings?.default_language;
+  const lang = baseMenuLanguage(enabled, defaultLanguage);
+  const { summary } = buildProductFeed({
+    siteUrl,
+    slug,
+    shopName: localized(data.catalog, "name", lang) || data.catalog.name,
+    lang,
+    enabledLanguages: enabled,
+    defaultLanguage,
+    categories: data.categories,
+    items: data.menuItems as unknown as Record<string, unknown>[],
+    trackStock: moduleInfo(data.catalog).addons.includes("stock"),
+    priceConfig: getPriceConfig(data.settings),
+  });
+  return { urls: enabled.map((l) => ({ lang: l, url: feedUrl(siteUrl, slug, l, enabled, defaultLanguage) })), ...summary };
+}
 
 // Column names are interpolated into the UPDATE statements below, so only these
 // known columns (the same ones GET returns) may ever be written. Only settings the
@@ -130,6 +165,8 @@ export async function GET(
     getCatalogSubscription(catalog.id),
   ]);
   const enabledLanguages = sanitizeEnabledLanguages(settings?.enabled_languages);
+  // An older database or a passing error must not stop the settings from loading
+  const productFeed = await productFeedInfo(request, catalog.slug).catch(() => null);
 
   return NextResponse.json({
     catalog: {
@@ -189,6 +226,7 @@ export async function GET(
       stay_config: parseStayConfig((settings as unknown as Record<string, unknown> | null)?.stay_config),
     },
     marketing: parseMarketingConfig((settings as unknown as Record<string, unknown> | null)?.marketing_config),
+    product_feed: productFeed,
     invoice: parseInvoiceConfig((settings as unknown as Record<string, unknown> | null)?.invoice_config),
     about: {
       about_content_en: settings?.about_content_en,

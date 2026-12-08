@@ -30,7 +30,7 @@ export function CartSheet() {
         <button
           type="button"
           onClick={() => {
-            trackCheckout(totalInUsd(cart, priceConfig), cartItemCount);
+            trackCheckout(totalInUsd(cart, priceConfig), cart);
             openSheet("checkout");
           }}
           className="mt-3 flex min-h-12 w-full items-center justify-center rounded-control bg-brand px-4 font-semibold text-brand-fg transition-transform active:scale-[0.99]"

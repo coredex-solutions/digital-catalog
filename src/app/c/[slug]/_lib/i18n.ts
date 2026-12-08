@@ -41,6 +41,8 @@ const en = {
   noteLabel: "Special request",
   notePlaceholder: "e.g. no onions, extra sauce",
   close: "Close",
+  share: "Share",
+  linkCopied: "Link copied",
   back: "Back",
   viewOrder: "View order",
   yourOrder: "Your order",
@@ -364,6 +366,8 @@ const ar: Dictionary = {
   noteLabel: "طلب خاص",
   notePlaceholder: "مثلاً: بدون بصل، صلصة إضافية",
   close: "إغلاق",
+  share: "مشاركة",
+  linkCopied: "تم نسخ الرابط",
   back: "رجوع",
   viewOrder: "عرض الطلب",
   yourOrder: "طلبك",
@@ -998,18 +1002,4 @@ export function getDictionary(lang: Language, module: ModuleId = "restaurant"): 
 /** For tests: every module's overrides, to check both languages cover the same keys */
 export const MODULE_COPY_FOR_TESTS = MODULE_COPY;
 
-/**
- * Pick the localized field (name_ar / name_en), falling back to English then Arabic. Only
- * Arabic and English are read; any other language falls back the same way.
- */
-export function localized(record: object, field: string, lang: Language): string {
-  const fields = record as Record<string, unknown>;
-  const own = lang === "ar" || lang === "en" ? (fields[`${field}_${lang}`] as string) : "";
-  return (
-    own ||
-    (fields[`${field}_en`] as string) ||
-    (fields[`${field}_ar`] as string) ||
-    (fields[field] as string) ||
-    ""
-  );
-}
+export { localized } from "@/lib/catalog/localized";

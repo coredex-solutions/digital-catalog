@@ -67,12 +67,27 @@ function useSheets(): MenuSheet[] {
   return mounted;
 }
 
+/** The sheets that have been opened (basket, checkout, item, dates…), on any customer page */
+export function MenuSheets() {
+  const { bookingEnabled, module } = useCatalog();
+  const mountedSheets = useSheets();
+  return (
+    <>
+      {mountedSheets
+        .filter((name) => (name === "reservation" ? bookingEnabled : name === "dates" ? module.nights : true))
+        .map((name) => {
+          const SheetView = SHEETS[name];
+          return <SheetView key={name} />;
+        })}
+    </>
+  );
+}
+
 /** The whole catalog on one page: header, sticky categories, items, order bar, sheets */
 export function MenuView() {
-  const { categories, menuItems, t, bookingEnabled, cartItemCount, orderingEnabled, module } = useCatalog();
+  const { categories, menuItems, t, cartItemCount, orderingEnabled, module } = useCatalog();
   const EmptyIcon = { UtensilsCrossed, Coffee, ShoppingBag, Sparkles, BedDouble }[module.icon];
   const sections = useMenuSections(categories, menuItems);
-  const mountedSheets = useSheets();
 
   // Old per-category links redirect here with ?c=<id>; open the menu at that section
   useEffect(() => {
@@ -111,12 +126,7 @@ export function MenuView() {
       </main>
 
       <CartBar />
-      {mountedSheets
-        .filter((name) => (name === "reservation" ? bookingEnabled : name === "dates" ? module.nights : true))
-        .map((name) => {
-          const SheetView = SHEETS[name];
-          return <SheetView key={name} />;
-        })}
+      <MenuSheets />
     </>
   );
 }

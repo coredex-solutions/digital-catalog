@@ -16,6 +16,7 @@ import { PaymentMethodsEditor } from "./_components/PaymentMethodsEditor";
 import { BookingTimesEditor, type BookingTimesDraft } from "./_components/BookingTimesEditor";
 import { StayRulesEditor, type StayRulesDraft } from "./_components/StayRulesEditor";
 import { InvoiceSettingsCard } from "./_components/InvoiceSettingsCard";
+import { ProductFeedCard, type ProductFeedInfo } from "./_components/ProductFeedCard";
 import { EMPTY_INVOICE, type InvoiceConfig } from "@/lib/orders/invoice";
 import type { PaymentConfig } from "@/lib/orders/payment";
 import type { OrderType } from "@/lib/modules/registry";
@@ -116,10 +117,13 @@ interface Settings {
   };
   // Business details on invoices (lib/orders/invoice.ts)
   invoice?: InvoiceConfig;
+  // Shops: the product feed's links and counts (read only; null for other businesses)
+  product_feed?: ProductFeedInfo | null;
 }
 
 /** Part of the settings, as sent when one section is saved */
-type SettingsUpdate = { [K in keyof Settings]?: Partial<NonNullable<Settings[K]>> };
+// The product feed is read only: never sent back
+type SettingsUpdate = { [K in Exclude<keyof Settings, "product_feed">]?: Partial<NonNullable<Settings[K]>> };
 
 type SettingsTab = "appearance" | "contact" | "pricing" | "features" | "ai" | "marketing" | "invoices";
 const SETTINGS_TABS: readonly SettingsTab[] = ["appearance", "contact", "pricing", "features", "ai", "marketing", "invoices"];
@@ -253,7 +257,7 @@ const copyEn = {
   pixelHint: "Numbers only. In Meta Events Manager, open Data sources and copy the ID.",
   gaId: "Google Analytics ID",
   gaHint: "Starts with G-. In Google Analytics, open Admin, then Data streams.",
-  adsEvents: "Your page tells them about: visits, items added to the basket, checkouts started, and orders or bookings sent with their total. Never names or phone numbers.",
+  adsEvents: "Your page tells them about: visits, items looked at and added to the basket, checkouts started, orders sent (with their items and total), and bookings. Never names or phone numbers.",
   reviewsHeading: "Reviews",
   reviewsBody: "Once you mark an order done, the customer sees this link on their order page, and it's added to the \"Tell the customer\" WhatsApp message.",
   reviewUrl: "Review link",
@@ -380,7 +384,7 @@ const copyAr: typeof copyEn = {
   pixelHint: "أرقام فقط. افتح مصادر البيانات في Meta Events Manager وانسخ المعرّف.",
   gaId: "معرّف Google Analytics",
   gaHint: "يبدأ بـ G-. افتح المشرف ثم مصادر البيانات في Google Analytics.",
-  adsEvents: "تُخبرهم صفحتك بالزيارات، والأصناف المضافة إلى السلة، وبدء الطلب، والطلبات أو الحجوزات المرسلة مع مجموعها. ولا تُرسل أبداً الأسماء أو أرقام الهواتف.",
+  adsEvents: "تُخبرهم صفحتك بالزيارات، والأصناف التي شوهدت أو أُضيفت إلى السلة، وبدء الطلب، والطلبات المرسلة (بأصنافها ومجموعها)، والحجوزات. ولا تُرسل أبداً الأسماء أو أرقام الهواتف.",
   reviewsHeading: "التقييمات",
   reviewsBody: "عندما تحدّد الطلب كمنتهٍ، يرى الزبون هذا الرابط في صفحة طلبه، ويُضاف إلى رسالة واتساب «أخبر الزبون».",
   reviewUrl: "رابط التقييم",
@@ -1426,6 +1430,8 @@ function SettingsPageContent() {
                     </div>
                     <p className="text-xs text-ui-muted leading-relaxed">{t.adsEvents}</p>
                   </div>
+
+                  {settings.product_feed && <ProductFeedCard feed={settings.product_feed} />}
 
                   <div className="glass-card p-5 sm:p-8 lg:p-10 space-y-8">
                     <div>

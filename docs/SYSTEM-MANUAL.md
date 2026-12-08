@@ -25,6 +25,7 @@ Customers need no app or account. They open the business page on their phone, in
 | Feature | What it does | Business types |
 | --- | --- | --- |
 | Business page | Photos, prices in USD and LBP, categories, search, opening hours, branches, FAQs | All |
+| Product pages | Every item has its own link (for example /c/souk/p/…/) showing its photo, price, options and an add-to-cart button. "Share" sends it through the phone's share menu, or copies it. A shared link shows the photo, name and price in WhatsApp and Instagram | All (indexed by Google for shops) |
 | Basket and checkout | Pickup, delivery or dine-in. Delivery areas have their own fee, minimum order and free-delivery amount | Restaurant, café, shop |
 | Payment choice | Cash, card on delivery, Whish or OMT. Whish shows the owner's number and the amount to send | All that take orders |
 | WhatsApp order | The order is sent to the owner's WhatsApp, already written out | All that take orders |
@@ -54,13 +55,15 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | AI assistant | What the AI assistant knows and how it answers |
 | Analytics | Visits and order clicks |
 | QR codes | Printable QR codes for tables, the counter or flyers |
-| Settings | Delivery areas, payment methods, booking times, staff, deposits, Meta Pixel, Google Analytics, Google review link, invoice details (legal name, tax number, VAT, invoice prefix, footer note) |
+| Settings | Delivery areas, payment methods, booking times, staff, deposits, Meta Pixel, Google Analytics, the product feed for Google and Meta (shops), Google review link, invoice details (legal name, tax number, VAT, invoice prefix, footer note) |
 | Team | Adds staff logins with roles (owner, editor, viewer) |
 | Billing | Current plan and renewal, paid by Whish or OMT |
 
 New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open. For businesses that track stock, the same phones are also told when an order leaves a product (or one of its options) with 5 or fewer units, or sold out. Each product is announced once when it crosses the line, not again on every later order.
 
 **Stock per option.** In a product with options, the owner can tick "Count stock for each option" and enter a number for each size or colour. A sold-out option stays on the page but can't be picked, the cart never holds more of an option than is left, and the product sells out when all its options have. Orders take stock from the chosen option and give it back if cancelled. The product's total is always the sum of its options. Stock changes straight away and is never undone by publishing or restoring an older version. Saving the form only writes stock if the owner changed it. If an order changed the stock while the form was open, nothing is saved: the form shows the new numbers so the owner can check them and save again. The Today panel and the running-low alerts name the option ("Scarf (Red): 2 left"), and the AI assistant only offers options that are in stock.
+
+**Product pages and the product feed.** Each item's page shows the published item with live stock, exactly as its sheet on the business page does, and the add button stays at the bottom of the screen. For shops, the page carries Google's product data (price, stock, sale price) and is listed in the sitemap in both languages. Shops also get a product feed at /c/<slug>/products.xml (add ?lang=ar or ?lang=en for the other language), in the format Google Merchant Center reads and Meta Commerce Manager accepts. Meta uses it for the WhatsApp Business catalog and for product ads on Instagram and Facebook; Google uses it for free product listings and Shopping ads. Instagram's Shop tab itself isn't offered in Lebanon. Settings → Marketing shows the links, where to paste them, and how many products are in the feed. The feed and the product data use the same rules as the page: the price shown first (the cheapest option for products with options, in the main currency when an exchange rate is set), the crossed-out price as the regular price during a sale, and "out of stock" when the product is sold out. Products without a photo are left out because Google and Meta refuse them, and options are not sent as separate variants because an option has no size or colour attribute. The brand is the shop's name and no barcodes are sent. With a Meta Pixel, the page tells Meta which products were looked at, added to the cart and bought, using the feed's product ids, so catalog ads can show people the right products.
 
 **Invoices.** Every order gets an invoice number the first time it is marked paid or done, or when the team taps "Issue invoice" on it. Each business has its own sequence (INV-00001, INV-00002…), and a number is never reused or changed. Cancelled orders and table bookings without prices get no invoice; an order cancelled after its invoice keeps the number and the invoice says "Cancelled". The invoice page prints on A4 and "Save as PDF" in the print window gives a file. It can be sent to the customer on WhatsApp in one tap. If the business's prices include VAT (11% in Lebanon), the invoice shows how much of the total is VAT; prices don't change.
 
@@ -127,7 +130,7 @@ The app runs on one rented server. The data and photos are stored with outside s
 
 **Quality:**
 
-- 156 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, bulk product changes, AI descriptions, running-low alerts, stock per option, plans and Arabic wording.
+- 162 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, bulk product changes, AI descriptions, running-low alerts, stock per option, product pages and the product feed, plans and Arabic wording.
 - A full launch test on 19 November 2026 opened 255 pages in both languages at phone width, ran 51 order and booking checks and 14 email checks on a production build, and found no known security problems in the packages.
 - On 8 December 2026 a production build passed 35 end-to-end checks of invoices and the latest fixes (in Arabic and English, at phone and desktop width, including the printed PDF). Google Lighthouse on the public pages: accessibility 99–100, best practices 100, SEO 100; speed 77–95 on this office PC, to be measured again on the live site with PageSpeed Insights.
 

@@ -349,7 +349,7 @@ export function CheckoutSheet() {
 
     if (result.ok) {
       setSaved(result.order);
-      trackSent(result.order.kind, `${catalog.slug}-${result.order.number}`, result.order.totalUsd);
+      trackSent(result.order.kind, `${catalog.slug}-${result.order.number}`, result.order.totalUsd, cart);
       if (result.order.whatsapp) openWhatsApp(result.order.whatsapp);
       return;
     }
