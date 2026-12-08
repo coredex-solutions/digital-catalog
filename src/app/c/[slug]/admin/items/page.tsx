@@ -15,6 +15,8 @@ import { useModule } from "../_lib/module";
 import { matchesQuery } from "../../_lib/search";
 import { keepFocusOnRow } from "../_components/keepFocusOnRow";
 import { AiPhotoPanel } from "./_components/AiPhotoPanel";
+import { compressImage } from "@/utils/image-compression";
+import { toWesternDigits } from "@/lib/utils/digits";
 import Image from "next/image";
 import Link from "next/link";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
@@ -81,6 +83,15 @@ interface Item {
 }
 
 /** The shop/service/room fields as typed in the form ("" = empty) */
+/** The category made for a new account's first item, by module */
+const FIRST_CATEGORY: Record<string, { name_en: string; name_ar: string }> = {
+  restaurant: { name_en: "Menu", name_ar: "القائمة" },
+  cafe: { name_en: "Menu", name_ar: "القائمة" },
+  shop: { name_en: "Products", name_ar: "المنتجات" },
+  services: { name_en: "Services", name_ar: "الخدمات" },
+  stays: { name_en: "Rooms", name_ar: "الغرف" },
+};
+
 const EMPTY_EXTRAS = { stock_qty: "", sku: "", compare_at_price: "", duration_minutes: "", unit_count: "", max_guests: "", weekend_price: "" };
 const asText = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
@@ -104,6 +115,7 @@ function makeEn(n: ItemNouns["en"]) {
     saveFailed: `Could not save this ${n.one}. Please try again.`,
     nameRequired: `Enter the ${n.one} name in Arabic or English.`,
     categoryRequired: `Choose a category for this ${n.one}. Add one on the Categories page first if you have none.`,
+    firstCategory: (name: string) => `It goes in a first category called “${name}”. You can rename it or add more on the Categories page.`,
     priceRequired: "Enter a price, or add options with their own prices.",
     offline: "Could not reach the server. Check your connection and try again.",
     availabilityFailed: "Couldn't update availability. Please try again.",
@@ -212,6 +224,7 @@ function makeAr(n: ItemNouns["ar"]): ReturnType<typeof makeEn> {
     saveFailed: `تعذّر حفظ ${thisOne}. حاول مرة أخرى.`,
     nameRequired: `أدخل اسم ${the} بالعربية أو بالإنجليزية.`,
     categoryRequired: `اختر قسماً ل${thisOne}. إن لم يكن لديك أقسام، أضف قسماً من صفحة الأقسام أولاً.`,
+    firstCategory: (name: string) => `سيُضاف إلى قسم أول باسم «${name}». يمكنك تغيير اسمه أو إضافة أقسام من صفحة الأقسام.`,
     priceRequired: "أدخل السعر، أو أضف خيارات لكل منها سعره.",
     offline: "تعذّر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مجدداً.",
     availabilityFailed: "تعذّر تحديث التوفر. حاول مرة أخرى.",
@@ -337,6 +350,8 @@ function ItemsPageContent() {
 
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  // "Add a dish" on the dashboard links here with ?new=true: open the form once the list has loaded
+  const [openOnLoad, setOpenOnLoad] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
@@ -400,6 +415,10 @@ function ItemsPageContent() {
           const data = await catsRes.json();
           setCategories(data.categories);
         }
+        if (new URLSearchParams(window.location.search).get("new") === "true") {
+          window.history.replaceState(null, "", window.location.pathname);
+          setOpenOnLoad(true);
+        }
       })
       .catch((error) => {
         console.error("Failed to fetch data:", error);
@@ -446,8 +465,13 @@ function ItemsPageContent() {
     setSaveError(null);
     setUploadError(null);
     setShowModal(true);
-    setActiveLang('en');
+    setActiveLang(features?.default_language === 'ar' ? 'ar' : 'en');
   };
+
+  if (openOnLoad && !loading) {
+    setOpenOnLoad(false);
+    openAddModal();
+  }
 
   const openEditModal = (item: Item) => {
     setEditingItem(item);
@@ -479,7 +503,7 @@ function ItemsPageContent() {
     setSaveError(null);
     setUploadError(null);
     setShowModal(true);
-    setActiveLang('en');
+    setActiveLang(features?.default_language === 'ar' ? 'ar' : 'en');
   };
 
   const handleSave = async () => {
@@ -487,7 +511,7 @@ function ItemsPageContent() {
     // Say what is missing instead of doing nothing
     const missing = !formData.name_en.trim() && !formData.name_ar.trim()
       ? t.nameRequired
-      : !formData.category_id
+      : !formData.category_id && categories.length > 0
         ? t.categoryRequired
         : !hasOptions && !formData.price
           ? t.priceRequired
@@ -500,8 +524,30 @@ function ItemsPageContent() {
     setSaving(true);
     setSaveError(null);
 
+    // A new account has no categories yet: make a first one rather than refusing the first item
+    let categoryId = formData.category_id;
+    if (!categoryId) {
+      try {
+        const res = await fetchWithAuth(`/api/c/${slug}/admin/categories/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(FIRST_CATEGORY[module.id] ?? FIRST_CATEGORY.restaurant),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.category?.id) throw new Error();
+        categoryId = data.category.id as string;
+        setCategories((prev) => [...prev, data.category]);
+        setFormData((prev) => ({ ...prev, category_id: categoryId }));
+      } catch {
+        setSaving(false);
+        setSaveError(t.saveFailed);
+        return;
+      }
+    }
+
     const body = {
       ...formData,
+      category_id: categoryId,
       // With options, the API sets the dish price to the cheapest option
       price: hasOptions ? undefined : parseFloat(formData.price),
       // Never copy English over existing translations; the API falls back to English for empty fields
@@ -593,8 +639,15 @@ function ItemsPageContent() {
     setUploading(true);
     setUploadError(null);
 
+    // Phone photos are often 3–8 MB; the server takes up to 2 MB, so shrink them here first
+    let upload: File = file;
+    try {
+      upload = (await compressImage(file, { maxSizeMB: 1.5, maxWidthOrHeight: 2048, quality: 0.85 })).file;
+    } catch {
+      // Send the original; the server says if it is too large
+    }
     const formDataUpload = new FormData();
-    formDataUpload.append("file", file);
+    formDataUpload.append("file", upload);
 
     try {
       const res = await fetchWithAuth(`/api/c/${slug}/admin/upload/`, {
@@ -1054,7 +1107,7 @@ function ItemsPageContent() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label htmlFor="dish-price" className="text-xs font-semibold text-ui-muted block mb-2">{module.itemFields.stay ? t.pricePerNight : t.price}</label>
-                      <input id="dish-price" type="number" dir="ltr" step="0.01" value={formData.price} onChange={(e) => setFormData((p) => ({ ...p, price: e.target.value }))} className="w-full px-6 py-4 bg-ui-bg border border-ui-input rounded-control text-ui-ink font-semibold focus:outline-none focus:border-ui-primary shadow-inner" placeholder="0.00" required />
+                      <input id="dish-price" type="text" inputMode="decimal" autoComplete="off" dir="ltr" value={formData.price} onChange={(e) => setFormData((p) => ({ ...p, price: toWesternDigits(e.target.value).replace(/[^\d.]/g, "") }))} className="w-full px-6 py-4 bg-ui-bg border border-ui-input rounded-control text-ui-ink font-semibold focus:outline-none focus:border-ui-primary shadow-inner" placeholder="0.00" required />
                     </div>
                     <div>
                       <label htmlFor="dish-currency" className="text-xs font-semibold text-ui-muted block mb-2">{t.currency}</label>
@@ -1094,11 +1147,17 @@ function ItemsPageContent() {
                   <div className="space-y-4">
                     <div>
                       <label htmlFor="dish-category" className="text-xs font-semibold text-ui-muted block mb-2">{t.category}</label>
+                      {categories.length === 0 ? (
+                        <p className="rounded-control border border-dashed border-ui-line bg-ui-bg px-4 py-3 text-xs text-ui-muted">
+                          {t.firstCategory(lang === "ar" ? (FIRST_CATEGORY[module.id] ?? FIRST_CATEGORY.restaurant).name_ar : (FIRST_CATEGORY[module.id] ?? FIRST_CATEGORY.restaurant).name_en)}
+                        </p>
+                      ) : (
                       <select id="dish-category" value={formData.category_id} onChange={(e) => setFormData((p) => ({ ...p, category_id: e.target.value }))} className="w-full px-6 py-4 bg-ui-bg border border-ui-input rounded-control text-ui-ink font-semibold focus:outline-none focus:border-ui-primary transition-all appearance-none text-xs">
                         {categories.map((cat) => (
                           <option key={cat.id} value={cat.id} className="bg-ui-surface">{pickName(cat, lang)}</option>
                         ))}
                       </select>
+                      )}
                     </div>
 
                     <label className="flex items-center gap-4 cursor-pointer group/flag">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keepFocusOnRow } from "../_components/keepFocusOnRow";
+import { compressImage } from "@/utils/image-compression";
 import Image from "next/image";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
 import {
@@ -296,8 +297,15 @@ function CategoriesPageContent() {
     setUploading(true);
     setUploadError(null);
 
+    // Phone photos are often over the server's 2 MB limit: shrink them first
+    let upload: File = file;
+    try {
+      upload = (await compressImage(file, { maxSizeMB: 1.5, maxWidthOrHeight: 2048, quality: 0.85 })).file;
+    } catch {
+      // Send the original; the server says if it is too large
+    }
     const formDataUpload = new FormData();
-    formDataUpload.append("file", file);
+    formDataUpload.append("file", upload);
 
     try {
       const res = await fetchWithAuth(`/api/c/${slug}/admin/upload/`, {

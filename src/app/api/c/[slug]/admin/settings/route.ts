@@ -15,6 +15,7 @@ import { parsePaymentConfig } from "@/lib/orders/payment";
 import { parseBookingConfig } from "@/lib/orders/slots";
 import { parseStayConfig } from "@/lib/orders/stays";
 import { invalidMarketingFields, parseMarketingConfig } from "@/lib/marketing";
+import { parseInvoiceConfig } from "@/lib/orders/invoice";
 
 // Column names are interpolated into the UPDATE statements below, so only these
 // known columns (the same ones GET returns) may ever be written. Only settings the
@@ -41,6 +42,8 @@ const SETTINGS_FIELDS = new Set([
   "order_types", "delivery_note_ar", "delivery_note_en", "delivery_config", "payment_config", "booking_config", "stay_config",
   // marketing (Meta Pixel, Google Analytics, review link)
   "marketing_config",
+  // invoices (lib/orders/invoice.ts)
+  "invoice_config",
 ]);
 
 /** Messages for marketing fields that were filled in but can't be used */
@@ -186,6 +189,7 @@ export async function GET(
       stay_config: parseStayConfig((settings as unknown as Record<string, unknown> | null)?.stay_config),
     },
     marketing: parseMarketingConfig((settings as unknown as Record<string, unknown> | null)?.marketing_config),
+    invoice: parseInvoiceConfig((settings as unknown as Record<string, unknown> | null)?.invoice_config),
     about: {
       about_content_en: settings?.about_content_en,
       about_content_ar: settings?.about_content_ar,
@@ -220,7 +224,9 @@ export async function PUT(
 
   try {
     const body = await request.json();
-    const { catalog: catalogData, appearance, features, cta, contact, seo, about, pricing, ordering, marketing } = body;
+    const { catalog: catalogData, appearance, features, cta, contact, seo, about, pricing, ordering, marketing, invoice } = body;
+    // Invoices: every field is cleaned (lengths, VAT 0–30 %, prefix letters and digits)
+    const invoiceConfig = invoice && typeof invoice === "object" ? JSON.stringify(parseInvoiceConfig(invoice)) : undefined;
 
     // Marketing: refuse a pixel ID, analytics ID or link that can't work, rather than quietly dropping it
     let marketingConfig: string | undefined;
@@ -291,6 +297,7 @@ export async function PUT(
       ...(about || {}),
       ...pricingAndOrdering,
       ...(marketingConfig !== undefined ? { marketing_config: marketingConfig } : {}),
+      ...(invoiceConfig !== undefined ? { invoice_config: invoiceConfig } : {}),
     };
 
     // Values are JSON body values, passed to the database as they are
@@ -355,6 +362,7 @@ export async function PUT(
       success: true,
       ...(Object.keys(saved).length > 0 ? { ordering: saved } : {}),
       ...(marketingConfig !== undefined ? { marketing: parseMarketingConfig(marketingConfig) } : {}),
+      ...(invoiceConfig !== undefined ? { invoice: parseInvoiceConfig(invoiceConfig) } : {}),
     });
   } catch (error) {
     console.error("Update settings error:", error);

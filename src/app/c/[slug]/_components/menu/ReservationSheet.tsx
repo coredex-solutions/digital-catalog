@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/utils/digits";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Loader2, MessageCircle } from "lucide-react";
 import { useCatalog } from "../../_providers/CatalogProvider";
@@ -247,7 +248,7 @@ export function ReservationSheet() {
               autoComplete="tel"
               placeholder={t.phonePlaceholder}
               value={form.phone}
-              onChange={(event) => update("phone", event.target.value.slice(0, 20))}
+              onChange={(event) => update("phone", toWesternDigits(event.target.value).slice(0, 20))}
               className={`${inputClass} ${ar ? "text-end" : ""}`}
             />
           )}

@@ -54,11 +54,26 @@ export async function POST(
     const rawHistory = formData.get("history") as string;
     const rawCart = formData.get("cart") as string;
 
+    // Only well-formed, short turns reach the AI: a huge made-up history would cost real money on
+    // every request (the new message itself is capped below)
     let history: ChatTurn[] = [];
-    try { history = JSON.parse(rawHistory || "[]").slice(-MAX_HISTORY_MESSAGES); } catch { history = []; }
+    try {
+      const parsed: unknown = JSON.parse(typeof rawHistory === "string" && rawHistory.length <= 64_000 ? rawHistory : "[]");
+      history = (Array.isArray(parsed) ? parsed : [])
+        .filter((turn): turn is ChatTurn => !!turn && typeof turn === "object" && typeof (turn as ChatTurn).content === "string")
+        .slice(-MAX_HISTORY_MESSAGES)
+        .map((turn) => ({ ...turn, role: turn.role === "user" ? "user" : "model", content: String(turn.content).slice(0, 600) }) as ChatTurn);
+    } catch {
+      history = [];
+    }
 
     let currentCart: CartLine[] = [];
-    try { currentCart = JSON.parse(rawCart || "[]"); } catch { currentCart = []; }
+    try {
+      const parsed: unknown = JSON.parse(typeof rawCart === "string" && rawCart.length <= 16_000 ? rawCart : "[]");
+      currentCart = Array.isArray(parsed) ? (parsed.slice(0, 50) as CartLine[]) : [];
+    } catch {
+      currentCart = [];
+    }
 
     let userText = message;
     if (audio) {

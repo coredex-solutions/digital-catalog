@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clsx } from "clsx";
 import Link from "next/link";
-import { Bell, BellOff, CalendarClock, Check, ChefHat, MapPin, MessageCircle, Phone, Printer, Users, Wallet, X, Inbox, Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { Bell, BellOff, CalendarClock, CalendarRange, Check, Download, Search, ChefHat, FileText, MapPin, MessageCircle, Phone, Printer, Users, Wallet, X, Inbox, Loader2, RefreshCw, RotateCcw } from "lucide-react";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
 import { CatalogAdminContent, CatalogAdminHeader } from "../_components/CatalogAdminSidebar";
 import { adminNavLabels } from "../_components/adminNav";
@@ -98,7 +98,21 @@ const en = {
   discount: "Discount",
   rewardDue: (reward: string) => `Loyalty reward due: ${reward}`,
   print: "Print",
+  invoice: "Invoice",
+  payAtTable: "Pays at the table",
   tellCustomer: "Tell the customer",
+  search: "Search by name, phone or order number",
+  dates: "Dates",
+  from: "From",
+  to: "To",
+  clearSearch: "Clear search",
+  found: (n: number, lang: AdminLang) => plural(lang, n, { one: "1 order found", other: "# orders found" }),
+  foundMore: (n: number) => `More than ${n} orders found, newest first`,
+  allStatuses: "Every status",
+  noMatch: "No orders match. Check the spelling or the dates.",
+  download: "Download (CSV)",
+  downloading: "Preparing…",
+  downloadFailed: "Couldn't download the file. Please try again.",
 };
 const ar: typeof en = {
   tabs: { new: "جديدة", active: "قيد التنفيذ", done: "منتهية" },
@@ -169,8 +183,24 @@ const ar: typeof en = {
   discount: "الخصم",
   rewardDue: (reward) => `مكافأة الولاء مستحقة: ${reward}`,
   print: "طباعة",
+  invoice: "الفاتورة",
+  payAtTable: "الدفع على الطاولة",
   tellCustomer: "أخبر الزبون",
+  search: "ابحث بالاسم أو الهاتف أو رقم الطلب",
+  dates: "التواريخ",
+  from: "من",
+  to: "إلى",
+  clearSearch: "مسح البحث",
+  found: (n, lang) => plural(lang, n, { one: "وُجد طلب واحد", two: "وُجد طلبان", few: "وُجدت # طلبات", many: "وُجد # طلباً", other: "وُجد # طلب" }),
+  foundMore: (n) => `وُجد أكثر من ${n} ${n % 100 === 0 ? "طلب" : "طلباً"}، الأحدث أولاً`,
+  allStatuses: "كل الحالات",
+  noMatch: "لا طلبات مطابقة. تحقق من الكتابة أو التواريخ.",
+  download: "تنزيل (CSV)",
+  downloading: "جارٍ التحضير…",
+  downloadFailed: "تعذّر تنزيل الملف. يُرجى المحاولة مرة أخرى.",
 };
+
+const isDay = (value: string | null) => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /** How long the Undo bar stays after a change */
 const UNDO_MS = 8000;
@@ -248,6 +278,15 @@ function OrderCard({
             >
               <Printer className="h-4 w-4" aria-hidden />
               {t.print}
+            </Link>
+          )}
+          {order.lines.length > 0 && (order.invoice_number != null || order.status !== "cancelled") && (
+            <Link
+              href={printHref.replace(/print\/$/, "invoice/")}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-ui-line px-3 text-sm font-medium hover:bg-ui-subtle"
+            >
+              <FileText className="h-4 w-4" aria-hidden />
+              {t.invoice}
             </Link>
           )}
           <span className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold", statusClass(order.status))}>{t.status[order.status]}</span>
@@ -382,7 +421,7 @@ function OrderCard({
         </a>
       )}
 
-      {(order.payment_method || (depositOn && order.kind !== "order")) && (
+      {(order.payment_method || order.order_type === "dine_in" || (depositOn && order.kind !== "order")) && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
           <Wallet className="h-4 w-4 text-ui-muted" aria-hidden />
           <span>
@@ -390,6 +429,8 @@ function OrderCard({
               <>
                 {t.payment}: <strong>{t.payMethods[order.payment_method] ?? order.payment_method}</strong>
               </>
+            ) : order.order_type === "dine_in" ? (
+              <strong>{t.payAtTable}</strong>
             ) : (
               <strong>{t.deposit}</strong>
             )}
@@ -512,10 +553,28 @@ function OrdersView() {
   const lang = useAdminLang();
   const { slug, catalog, fetchWithAuth, refreshNewOrders, newOrders, alertsOn, setAlertsOn } = useCatalogAdmin();
   const { module } = useModule();
-  const [tab, setTab] = useState<Tab>("new");
+  // Links from other pages open a tab, a filter or a search: ?tab=active, ?unpaid=1, ?upcoming=1,
+  // ?q=<phone>&from=&to= (the shell only shows this page in the browser, so reading the address here is safe)
+  const [asked] = useState(() => new URLSearchParams(window.location.search));
+  const [tab, setTab] = useState<Tab>(() => {
+    const wanted = asked.get("tab");
+    return wanted === "active" || wanted === "done" ? wanted : "new";
+  });
   const [kind, setKind] = useState<KindFilter>("all");
-  const [unpaid, setUnpaid] = useState(false);
-  const [upcoming, setUpcoming] = useState(false);
+  const [unpaid, setUnpaid] = useState(() => asked.get("unpaid") === "1");
+  const [upcoming, setUpcoming] = useState(() => asked.get("upcoming") === "1");
+  // Search: what is typed, and what is searched once typing pauses; the days are Beirut days
+  const [query, setQuery] = useState(() => asked.get("q") ?? "");
+  const [q, setQ] = useState(() => query.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(query.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const [from, setFrom] = useState(() => (isDay(asked.get("from")) ? String(asked.get("from")) : ""));
+  const [to, setTo] = useState(() => (isDay(asked.get("to")) ? String(asked.get("to")) : ""));
+  const [showDates, setShowDates] = useState(() => Boolean(from || to));
+  const finding = Boolean(q || from || to);
+  const [downloading, setDownloading] = useState(false);
   const usesBookings = module.tableBooking || module.schedule === "required";
   // Whether bookings carry a deposit (to mark it paid); from Settings
   const [depositOn, setDepositOn] = useState(false);
@@ -567,6 +626,9 @@ function OrdersView() {
       if (kind !== "all") params.set("kind", kind);
       if (unpaid) params.set("unpaid", "1");
       if (upcoming) params.set("upcoming", "1");
+      if (q) params.set("q", q);
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
       if (options.before) params.set("before", options.before);
       try {
         const res = await fetchWithAuth(`/api/c/${slug}/admin/orders/?${params}`);
@@ -577,7 +639,7 @@ function OrdersView() {
         setCounts(data.counts);
         setReviewUrl(typeof data.reviewUrl === "string" ? data.reviewUrl : null);
         setRewards((prev) => (options.before && prev && data.rewards ? { ...data.rewards, due: [...prev.due, ...data.rewards.due] } : data.rewards ?? null));
-        setHasMore(tab === "done" && !unpaid && !upcoming && data.orders.length === 50);
+        setHasMore((finding || (tab === "done" && !unpaid && !upcoming)) && data.orders.length === 50);
         setFailed(false);
       } catch {
         if (id === request.current && !options.quiet) setFailed(true);
@@ -585,7 +647,7 @@ function OrdersView() {
         if (id === request.current) setLoading(false);
       }
     },
-    [fetchWithAuth, slug, tab, kind, unpaid, upcoming]
+    [fetchWithAuth, slug, tab, kind, unpaid, upcoming, q, from, to, finding]
   );
 
   useEffect(() => {
@@ -598,10 +660,11 @@ function OrdersView() {
   useEffect(() => {
     if (newOrders !== lastCount.current) {
       lastCount.current = newOrders;
+      // Older pages of "Done" and of a search stay as they are
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the count comes from the shell's polling; the list follows it
-      if (tab !== "done") load({ quiet: true });
+      if (tab !== "done" && !finding) load({ quiet: true });
     }
-  }, [newOrders, tab, load]);
+  }, [newOrders, tab, finding, load]);
 
   /** WhatsApp to the customer with a ready message about the order's status, in their language */
   /** WhatsApp reminder for bookings and appointments today or tomorrow */
@@ -685,8 +748,41 @@ function OrdersView() {
     }
   };
 
+  /** The orders the search found, as a spreadsheet (the same columns as Sales reports) */
+  const download = async () => {
+    setDownloading(true);
+    const params = new URLSearchParams({ format: "csv", lang });
+    if (q) params.set("q", q);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (kind !== "all") params.set("kind", kind);
+    if (unpaid) params.set("unpaid", "1");
+    try {
+      const res = await fetchWithAuth(`/api/c/${slug}/admin/orders/?${params}`);
+      if (!res.ok) throw new Error();
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${slug}-orders${from || to ? `-${from || "start"}-to-${to || today}` : ""}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setNotice({ text: t.downloadFailed });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const clearSearch = () => {
+    setQuery("");
+    setQ("");
+    setFrom("");
+    setTo("");
+    setShowDates(false);
+  };
+
   const tabs: Tab[] = ["new", "active", "done"];
-  const empty = upcoming ? t.emptyUpcoming : unpaid ? t.emptyUnpaid : tab === "new" ? t.emptyNew : tab === "active" ? t.emptyActive : t.emptyDone;
+  const empty = finding ? t.noMatch : upcoming ? t.emptyUpcoming : unpaid ? t.emptyUnpaid : tab === "new" ? t.emptyNew : tab === "active" ? t.emptyActive : t.emptyDone;
 
   return (
     <>
@@ -731,7 +827,88 @@ function OrdersView() {
       </CatalogAdminHeader>
       <CatalogAdminContent>
         <div className="mx-auto max-w-3xl">
-          <div role="tablist" className={clsx("grid grid-cols-3 gap-1 rounded-panel bg-ui-subtle p-1", upcoming && "hidden")}>
+          <div className="flex flex-wrap items-center gap-2" role="search">
+            <div className="relative min-w-[12rem] flex-1">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ui-muted" aria-hidden />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.search}
+                aria-label={t.search}
+                enterKeyHint="search"
+                maxLength={60}
+                className="min-h-11 w-full rounded-control border border-ui-input bg-ui-surface ps-9 pe-3 text-ui-ink focus:border-ui-primary focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              aria-expanded={showDates}
+              aria-controls="order-dates"
+              onClick={() => setShowDates((open) => !open)}
+              className={clsx(
+                "inline-flex min-h-11 items-center gap-2 rounded-control border px-4 text-sm font-semibold",
+                from || to ? "border-ui-primary bg-ui-subtle text-ui-heading" : "border-ui-line bg-ui-surface hover:bg-ui-subtle"
+              )}
+            >
+              <CalendarRange className="h-4 w-4" aria-hidden />
+              {t.dates}
+            </button>
+          </div>
+          {showDates && (
+            <div id="order-dates" className="mt-2 flex flex-wrap items-end gap-3 rounded-panel border border-ui-line bg-ui-surface p-3">
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-ui-muted">{t.from}</span>
+                <input
+                  type="date"
+                  value={from}
+                  max={to || today}
+                  onChange={(e) => setFrom(e.target.value)}
+                  className="min-h-11 rounded-control border border-ui-input bg-ui-bg px-3 text-ui-ink focus:border-ui-primary focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-ui-muted">{t.to}</span>
+                <input
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  max={today}
+                  onChange={(e) => setTo(e.target.value)}
+                  className="min-h-11 rounded-control border border-ui-input bg-ui-bg px-3 text-ui-ink focus:border-ui-primary focus:outline-none"
+                />
+              </label>
+            </div>
+          )}
+
+          {finding && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-ui-muted" role="status">
+                {loading || orders.length === 0 ? t.allStatuses : `${hasMore ? t.foundMore(orders.length) : t.found(orders.length, lang)} · ${t.allStatuses}`}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={download}
+                  disabled={downloading || orders.length === 0}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-control border border-ui-line bg-ui-surface px-4 text-sm font-semibold hover:bg-ui-subtle disabled:opacity-50"
+                >
+                  {downloading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
+                  {downloading ? t.downloading : t.download}
+                </button>
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-sm font-semibold text-ui-muted hover:bg-ui-subtle hover:text-ui-ink"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                  {t.clearSearch}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div role="tablist" className={clsx("mt-3 grid grid-cols-3 gap-1 rounded-panel bg-ui-subtle p-1", (upcoming || finding) && "hidden")}>
             {tabs.map((key) => {
               const count = key === "new" ? counts.new : key === "active" ? counts.active : 0;
               return (
@@ -783,7 +960,7 @@ function OrdersView() {
               <Wallet className="h-4 w-4" aria-hidden />
               {t.unpaidOnly}
             </button>
-            {usesBookings && (
+            {usesBookings && !finding && (
               <button
                 type="button"
                 aria-pressed={upcoming}

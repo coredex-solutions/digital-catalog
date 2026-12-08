@@ -1,6 +1,6 @@
 # Core Shop: System Manual
 
-As of 19 November 2026. Live, editable copy: https://claude.ai/artifact/N6cNK36efMs4q4gEe9hQBW
+As of 8 December 2026. Live, editable copy: https://claude.ai/artifact/N6cNK36efMs4q4gEe9hQBW
 
 ## What Core Shop is
 
@@ -29,6 +29,7 @@ Customers need no app or account. They open the business page on their phone, in
 | Payment choice | Cash, card on delivery, Whish or OMT. Whish shows the owner's number and the amount to send | All that take orders |
 | WhatsApp order | The order is sent to the owner's WhatsApp, already written out | All that take orders |
 | Order status page | A link where the customer sees whether the order is received, ready or on its way | All that take orders |
+| Invoice | Once the order is paid or done, the status page links to an A4 invoice the customer can print or save as a PDF. It shows their name and area, never their phone number or street | All that take orders |
 | Booking times | Only free times are shown. The customer can pick a staff member or "Anyone", and no time can be booked twice | Services, table bookings |
 | Waiting list | If the chosen day is full, the customer joins a waiting list and is told when a time opens | Services |
 | Stays | Check-in and check-out dates, free units only, weekend prices, deposits | Stays |
@@ -41,9 +42,11 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 
 | Dashboard section | What the owner does there |
 | --- | --- |
-| Orders | Sees every order, changes its status (with undo), marks it paid, prints an 80 mm kitchen ticket, and messages the customer on WhatsApp in one tap |
+| Home (Today) | How the day is going: sales so far compared with the same weekday last week at the same time, and today's best sellers. Also what is waiting (new orders to confirm, orders in progress, finished orders not marked paid), what is still to come today (bookings, appointments, guests arriving or leaving) and products running low. Each line opens the matching list |
+| Orders | Sees every order, changes its status (with undo), marks it paid (table orders too), prints an 80 mm kitchen ticket, opens the order's invoice, and messages the customer on WhatsApp in one tap. Finds any order by customer name, phone, order or invoice number, or dates, and downloads what it found as a CSV |
 | Calendar | Services: a day view per staff member, phone bookings, weekly repeat bookings, reminders and the waiting list. Stays: who is in which unit on which night |
-| Customers | A list built from orders: visits, total spent, last order, WhatsApp and call buttons, CSV export |
+| Sales | Sales, orders, average order and customers (new and returning) for any dates, each compared with the period before; a sales chart; best sellers; how customers pay and order; top delivery areas; busiest hours and days; coupon results; and a CSV of every order for the accountant |
+| Customers | A list built from orders: visits, total spent, last order, the customer's orders, WhatsApp and call buttons, CSV export |
 | Offers | Coupons and the loyalty card |
 | Items and categories | Adds products, prices, photos, stock, sizes and extras. AI can enhance photos and import a menu from a photo or file |
 | Publish | Edits stay in a draft until published; earlier versions can be restored |
@@ -51,11 +54,19 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | AI assistant | What the AI assistant knows and how it answers |
 | Analytics | Visits and order clicks |
 | QR codes | Printable QR codes for tables, the counter or flyers |
-| Settings | Delivery areas, payment methods, booking times, staff, deposits, Meta Pixel, Google Analytics, Google review link |
+| Settings | Delivery areas, payment methods, booking times, staff, deposits, Meta Pixel, Google Analytics, Google review link, invoice details (legal name, tax number, VAT, invoice prefix, footer note) |
 | Team | Adds staff logins with roles (owner, editor, viewer) |
 | Billing | Current plan and renewal, paid by Whish or OMT |
 
 New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open.
+
+**Invoices.** Every order gets an invoice number the first time it is marked paid or done, or when the team taps "Issue invoice" on it. Each business has its own sequence (INV-00001, INV-00002…), and a number is never reused or changed. Cancelled orders and table bookings without prices get no invoice; an order cancelled after its invoice keeps the number and the invoice says "Cancelled". The invoice page prints on A4 and "Save as PDF" in the print window gives a file. It can be sent to the customer on WhatsApp in one tap. If the business's prices include VAT (11% in Lebanon), the invoice shows how much of the total is VAT; prices don't change.
+
+**Today on the home page.** The dashboard home opens with Today once a business has orders; a new business still sees its setup steps first. It refreshes when a new order arrives and every few minutes. "Running low" lists products with 5 or fewer units left, sold-out ones first, and shows only for businesses that track stock.
+
+**Finding orders.** The search on the Orders page looks through every order, whatever its status, newest first. A short number (up to 7 digits) finds the order or invoice with that number, and also phone numbers that contain it; a "#" in front means order or invoice number only. Longer numbers are phone numbers, matched however they were typed (03 123 456, +961 3 123 456, Arabic digits). Anything with letters is a customer name. Dates are Beirut days. "Unpaid only" and the order-type filter still apply. The download has the same columns as the Sales CSV, for the orders found. On the Customers page, "Orders" opens that customer's orders.
+
+**Sales reports.** The Sales page counts every order that wasn't cancelled, in Beirut time, with delivery included and discounts taken off. Amounts are in dollars (or in L.L. for businesses that price in L.L. and set a rate), using each order's own exchange rate from the day it was placed. Orders priced in L.L. with no rate set are counted but can't be added to the dollar totals, and the page says so. The CSV opens in Excel with Arabic names intact and lists each order's date, number, invoice number, status, customer, area, payment, items and total.
 
 ## Plans and prices
 
@@ -111,8 +122,9 @@ The app runs on one rented server. The data and photos are stored with outside s
 
 **Quality:**
 
-- 123 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, plans and Arabic wording.
+- 142 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, plans and Arabic wording.
 - A full launch test on 19 November 2026 opened 255 pages in both languages at phone width, ran 51 order and booking checks and 14 email checks on a production build, and found no known security problems in the packages.
+- On 8 December 2026 a production build passed 35 end-to-end checks of invoices and the latest fixes (in Arabic and English, at phone and desktop width, including the printed PDF). Google Lighthouse on the public pages: accessibility 99–100, best practices 100, SEO 100; speed 77–95 on this office PC, to be measured again on the live site with PageSpeed Insights.
 
 ## What is missing before production
 
@@ -128,7 +140,7 @@ No features are missing for launch. What is missing is the live setup, a few bus
 | Phone-alert keys (VAPID) | Owners only get alerts while the dashboard is open | You |
 | Lebanese (+961) sales WhatsApp number | The site and the demo pages, including Whish on the demos, still use the old +966 number | You |
 | Whish and OMT payment details | The billing page cannot tell owners where to pay | You |
-| Run the update script (deploy/update.sh) | Creates the new database parts: delivery, payments, bookings, staff, waiting list, stays, marketing | You |
+| Run the update script (deploy/update.sh) | Creates the new database parts: delivery, payments, bookings, staff, waiting list, stays, marketing, invoices | You |
 | Reload the demo pages | The demo salon gets its staff, the demos get the right phone number, and they show delivery areas, Whish and a coupon code | You |
 | Test on a real iPhone and a real Android phone | Phone alerts have never reached a real device; WhatsApp ordering and Arabic need checking on real phones | You, with Claude's test list |
 | Backups and uptime alert: confirm Turso backups and add a free uptime monitor | You learn about an outage from a monitor, not from a customer | You |

@@ -7,6 +7,7 @@ import { getDb } from "../db/client";
 import type { ModuleDefinition } from "../modules/registry";
 import { staffChoices, usesStaff, type BookingConfig } from "./slots";
 import { staffName } from "./staff";
+import { toWesternDigits } from "../utils/digits";
 
 export const WAITLIST_STATUSES = ["waiting", "contacted", "removed"] as const;
 export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
@@ -60,7 +61,7 @@ export function checkWaitlistRequest(
   }
   const name = typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ").slice(0, 80) : "";
   if (!name) return { ok: false, code: "required", field: "name", message: "Name is required" };
-  const phone = typeof input.phone === "string" ? input.phone.replace(/\D/g, "") : "";
+  const phone = typeof input.phone === "string" ? toWesternDigits(input.phone).replace(/\D/g, "") : "";
   if (phone.length < 7 || phone.length > 15) return { ok: false, code: "required", field: "phone", message: "A valid phone number is required" };
 
   const byId = new Map(ctx.items.filter((item) => item.is_available).map((item) => [item.id, item]));

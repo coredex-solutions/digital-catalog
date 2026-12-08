@@ -8,6 +8,7 @@ import { CatalogAdminShell, useCatalogAdmin } from "./_components/CatalogAdminSh
 import { pageWord, useModule } from "./_lib/module";
 import { CatalogAdminHeader, CatalogAdminContent } from "./_components/CatalogAdminSidebar";
 import { SetupChecklist } from "./_components/SetupChecklist";
+import { TodayPanel, hasActivity, useToday } from "./_components/TodayPanel";
 import { ADMIN_NAV_LABELS } from "./_components/adminNav";
 import { Inbox, Banknote } from "lucide-react";
 import { useAdminLang, useCopy, useFormat, plural, type AdminLang } from "./_lib/i18n";
@@ -49,8 +50,8 @@ function makeEn(module: ModuleDefinition) {
     manageDishesDesc: `Add, edit or remove ${n.many}.`,
     manageOrders: module.id === "services" ? "Requests" : module.nights ? "Bookings" : "Orders",
     manageOrdersDesc: "Confirm, complete or cancel what customers send.",
-    settings: "Settings",
-    settingsDesc: "Update your branding, colours and features.",
+    salesReports: "Sales reports",
+    salesReportsDesc: "Sales, best sellers and busy hours, with a file for your accountant.",
     analyticsTitle: `${page.charAt(0).toUpperCase() + page.slice(1)} analytics`,
     analyticsDesc: `How customers use your ${page}`,
     visitorsLabel: "Visitors",
@@ -88,8 +89,8 @@ function makeAr(module: ModuleDefinition): ReturnType<typeof makeEn> {
     manageDishesDesc: `أضف ${n.plural}ك أو عدّلها أو احذفها.`,
     manageOrders: module.nights ? "الحجوزات" : "الطلبات",
     manageOrdersDesc: "أكّد ما يرسله الزبائن أو أنهِه أو ألغِه.",
-    settings: "الإعدادات",
-    settingsDesc: "حدّث هويتك وألوانك وميزاتك.",
+    salesReports: "تقارير المبيعات",
+    salesReportsDesc: "المبيعات والأكثر مبيعاً وأوقات الذروة، مع ملف لمحاسبك.",
     analyticsTitle: "الإحصاءات",
     analyticsDesc: `كيف يستخدم الزبائن ${page}`,
     visitorsLabel: "الزوار",
@@ -186,6 +187,8 @@ function DashboardView() {
   const f = useFormat();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const today = useToday();
+  const busy = !today.result || (today.result.data ? hasActivity(today.result.data.today) : false);
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -229,7 +232,11 @@ function DashboardView() {
       </CatalogAdminHeader>
 
       <CatalogAdminContent>
+        {/* Once a business has orders, Today comes before the setup steps; while it loads it's
+            assumed to, as most owners opening the dashboard have orders */}
+        {busy && <div className="mb-6 sm:mb-12"><TodayPanel state={today} /></div>}
         <SetupChecklist />
+        {!busy && <div className="mb-6 sm:mb-12"><TodayPanel state={today} /></div>}
         {loading ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8" role="status" aria-label={t.loading}>
             {[...Array(4)].map((_, i) => (
@@ -294,10 +301,10 @@ function DashboardView() {
                   color: "var(--color-accent)"
                 },
                 {
-                  href: `/c/${slug}/admin/settings`,
+                  href: `/c/${slug}/admin/sales`,
                   icon: TrendingUp,
-                  title: t.settings,
-                  desc: t.settingsDesc,
+                  title: t.salesReports,
+                  desc: t.salesReportsDesc,
                   color: "var(--color-accent)"
                 }
               ].map((action, i) => (

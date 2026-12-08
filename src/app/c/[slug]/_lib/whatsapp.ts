@@ -116,7 +116,8 @@ export function buildOrderMessage(
   if (details.when && !stay) out.push(`*${t.msgWhen}:* ${formatWhen(details.when)}`);
   if (details.staff) out.push(`*${t.msgWith}:* ${details.staff}`);
   out.push(`*${t.msgName}:* ${details.name}`);
-  out.push(`*${t.msgPhone}:* ${details.phone}`);
+  // Isolated so the digits keep their order inside an Arabic message
+  out.push(`*${t.msgPhone}:* \u2066${details.phone}\u2069`);
   out.push("");
   out.push(`*${t.msgItems}:*`);
 

@@ -5,6 +5,8 @@
 // no currency sign uses the menu's main currency, and nothing is converted. Allergens and dietary
 // tags are never imported: they stay unknown until the owner checks them on each dish.
 
+import { toWesternDigits } from "../utils/digits";
+
 export type ImportCurrency = "USD" | "LBP";
 
 export interface ImportOption {
@@ -45,13 +47,6 @@ export const IMPORT_LIMITS = {
 
 // ---- Prices ----
 
-// Arabic-Indic (٠-٩) and Persian (۰-۹) digits, and the Arabic decimal and thousands marks
-const toWesternDigits = (text: string) =>
-  text
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, ".")
-    .replace(/٬/g, ",");
 
 const LBP_MARK = /l\.?\s?l\.?|lbp|ل\.?\s?ل|ليرة|lira/i;
 const USD_MARK = /\$|usd|dollar|دولار/i;

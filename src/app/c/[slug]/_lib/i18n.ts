@@ -44,6 +44,7 @@ const en = {
   back: "Back",
   viewOrder: "View order",
   yourOrder: "Your order",
+  viewInvoice: "View your invoice",
   emptyOrder: "Your order is empty",
   emptyOrderHint: "Add dishes from the menu to get started",
   items: (n: number) => (n === 1 ? "1 item" : `${n} items`),
@@ -324,6 +325,13 @@ const en = {
 
 type Dictionary = typeof en;
 
+/**
+ * Keeps phone numbers in reading order inside Arabic sentences: "+961 70 123 456" would otherwise
+ * show its groups reversed, and a customer could send money to the wrong number. Wraps each
+ * number in Unicode left-to-right isolates, which work on the page and in WhatsApp messages.
+ */
+export const isolateNumbers = (text: string) => text.replace(/\+?\d[\d\s().-]{4,}\d/g, (number) => `\u2066${number}\u2069`);
+
 const ar: Dictionary = {
   menu: "القائمة",
   viewMenu: "عرض القائمة",
@@ -359,6 +367,7 @@ const ar: Dictionary = {
   back: "رجوع",
   viewOrder: "عرض الطلب",
   yourOrder: "طلبك",
+  viewInvoice: "عرض فاتورتك",
   emptyOrder: "طلبك فارغ",
   emptyOrderHint: "أضف أطباقاً من القائمة للبدء",
   items: (n: number) => (n === 1 ? "صنف واحد" : n === 2 ? "صنفان" : n <= 10 ? `${n} أصناف` : `${n} صنفاً`),
@@ -487,8 +496,8 @@ const ar: Dictionary = {
   payMethods: { cash: "نقداً", card: "بطاقة", whish: "Whish", omt: "OMT" },
   payCashHint: "ادفع عند الاستلام",
   payCardHint: "ادفع بالبطاقة عند الاستلام",
-  payWhishHint: (phone: string) => `حوّل المجموع عبر Whish إلى ${phone}`,
-  payOmtHint: (to: string) => `حوّل المجموع عبر OMT إلى ${to}`,
+  payWhishHint: (phone: string) => `حوّل المجموع عبر Whish إلى ${isolateNumbers(phone)}`,
+  payOmtHint: (to: string) => `حوّل المجموع عبر OMT إلى ${isolateNumbers(to)}`,
   msgDelivery: "التوصيل",
   msgPayment: "الدفع",
   msgTrack: "حالة الطلب",
@@ -518,8 +527,8 @@ const ar: Dictionary = {
     cancelled: (n: number, business: string) => `نعتذر، أُلغي طلبك رقم ${n} من ${business}.`,
     new: (n: number, business: string) => `استلمنا طلبك رقم ${n} في ${business}.`,
   },
-  custPayWhish: (amount: string, phone: string) => `للدفع عبر Whish، حوّل ${amount} إلى ${phone}.`,
-  custPayOmt: (amount: string, to: string) => `للدفع عبر OMT، حوّل ${amount} إلى ${to}.`,
+  custPayWhish: (amount: string, phone: string) => `للدفع عبر Whish، حوّل ${amount} إلى ${isolateNumbers(phone)}.`,
+  custPayOmt: (amount: string, to: string) => `للدفع عبر OMT، حوّل ${amount} إلى ${isolateNumbers(to)}.`,
   custTrack: (url: string) => `تابع طلبك: ${url}`,
   reviewTitle: "كيف كانت تجربتك؟",
   reviewBody: (business: string) => `تقييم قصير يساعد ${business} ويساعد غيرك على الاختيار.`,
@@ -546,8 +555,8 @@ const ar: Dictionary = {
   waitlistFull: "قائمة الانتظار لهذا اليوم ممتلئة. جرّب يوماً آخر.",
   waitlistFailed: "تعذّر الانضمام إلى قائمة الانتظار. حاول مرة أخرى.",
   depositNote: (amount: string) => `يُثبَّت حجزك بعربون قدره ${amount}.`,
-  custDepositWhish: (amount: string, phone: string) => `لتثبيت الحجز، حوّل العربون ${amount} عبر Whish إلى ${phone}.`,
-  custDepositOmt: (amount: string, to: string) => `لتثبيت الحجز، حوّل العربون ${amount} عبر OMT إلى ${to}.`,
+  custDepositWhish: (amount: string, phone: string) => `لتثبيت الحجز، حوّل العربون ${amount} عبر Whish إلى ${isolateNumbers(phone)}.`,
+  custDepositOmt: (amount: string, to: string) => `لتثبيت الحجز، حوّل العربون ${amount} عبر OMT إلى ${isolateNumbers(to)}.`,
   custSpotOpened: (business: string, date: string, name: string) =>
     `مرحباً${name ? ` ${name}` : ""}، خبر سار: توفّر موعد لدى ${business} يوم ${date}. هل تودّ حجزه؟ ردّ هنا وسنؤكّد لك.`,
   custReminder: (business: string, date: string, time: string, staff?: string | null) => `تذكير: موعد حجزك لدى ${business} يوم ${date} الساعة ${time}${staff ? ` مع ${staff}` : ""}. بانتظارك!`,

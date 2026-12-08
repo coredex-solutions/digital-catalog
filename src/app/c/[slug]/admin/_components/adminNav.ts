@@ -17,6 +17,7 @@ import {
   Contact,
   TicketPercent,
   CalendarDays,
+  ChartNoAxesCombined,
   type LucideIcon,
 } from "lucide-react";
 import type { AdminLang } from "../_lib/i18n";
@@ -25,6 +26,7 @@ import { MODULES, type ModuleDefinition } from "@/lib/modules/registry";
 export type AdminNavKey =
   | "dashboard"
   | "orders"
+  | "sales"
   | "calendar"
   | "customers"
   | "offers"
@@ -65,6 +67,7 @@ export const ADMIN_NAV_LABELS: Record<AdminLang, NavLabels> = {
   en: {
     dashboard: "Dashboard",
     orders: "Orders",
+    sales: "Sales",
     calendar: "Calendar",
     customers: "Customers",
     offers: "Offers",
@@ -88,6 +91,7 @@ export const ADMIN_NAV_LABELS: Record<AdminLang, NavLabels> = {
   ar: {
     dashboard: "لوحة التحكم",
     orders: "الطلبات",
+    sales: "المبيعات",
     calendar: "التقويم",
     customers: "الزبائن",
     offers: "العروض",
@@ -146,6 +150,7 @@ export function getAdminNavItems(
     ...(module.nights || module.schedule === "required"
       ? [{ key: "calendar" as const, href: `${basePath}/calendar`, label: l.calendar, icon: CalendarDays }]
       : []),
+    { key: "sales", href: `${basePath}/sales`, label: l.sales, icon: ChartNoAxesCombined },
     { key: "customers", href: `${basePath}/customers`, label: l.customers, icon: Contact },
     { key: "offers", href: `${basePath}/offers`, label: l.offers, icon: TicketPercent },
     { key: "publish", href: `${basePath}/publish`, label: l.publish, icon: Rocket },

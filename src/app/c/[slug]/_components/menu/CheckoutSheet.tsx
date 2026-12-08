@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/utils/digits";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -277,6 +278,18 @@ export function CheckoutSheet() {
     window.location.href = link;
   };
 
+  // The Send button sits below the form, so after a failed send take the customer to the first
+  // thing to fix (focusing a field also reads its message out to screen readers)
+  const showFirstError = () =>
+    requestAnimationFrame(() => {
+      const sheet = document.querySelector('[role="dialog"]') ?? document;
+      const first = sheet.querySelector<HTMLElement>('[aria-invalid="true"], .text-menu-danger');
+      if (!first) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      first.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+      if (first.matches("input, select, textarea")) first.focus({ preventScroll: true });
+    });
+
   const submit = async () => {
     if (sending) return;
     const next: typeof errors = {};
@@ -289,7 +302,10 @@ export function CheckoutSheet() {
     if (askPayment && !paymentMethod) next.payment = t.required;
     if (askWhen && (whenRequired || when.date || when.time) && !(when.date && when.time)) next.when = t.required;
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      showFirstError();
+      return;
+    }
     if (module.nights) {
       if (!stay) {
         openDates();
@@ -756,7 +772,7 @@ export function CheckoutSheet() {
               type="tel"
               dir="ltr"
               value={details.phone}
-              onChange={(event) => update("phone", event.target.value.slice(0, 20))}
+              onChange={(event) => update("phone", toWesternDigits(event.target.value).slice(0, 20))}
               placeholder={t.phonePlaceholder}
               autoComplete="tel"
               inputMode="tel"
@@ -869,6 +885,18 @@ export function CheckoutSheet() {
               </p>
             )}
           </fieldset>
+        )}
+
+        {/* One way to pay: nothing to choose, but say how before the order is sent */}
+        {!askPayment && paymentMethod && (
+          <div className="rounded-control border border-menu-line bg-menu-surface px-4 py-3">
+            <p className="text-sm font-semibold">
+              {t.payment}: {t.payMethods[paymentMethod]}
+            </p>
+            <p className="text-sm text-menu-muted">
+              <bdi>{paymentHint(paymentMethod)}</bdi>
+            </p>
+          </div>
         )}
 
         <Field label={t.notes}>

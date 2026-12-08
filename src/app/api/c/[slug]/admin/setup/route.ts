@@ -37,14 +37,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       title: "Add your logo and cover photo",
       hint: "Guests recognise your menu from them.",
       done: !!catalog.logo_url && !!settings.hero_image_url,
-      href: `/c/${slug}/admin/settings`,
+      href: `/c/${slug}/admin/settings/?tab=appearance`,
     },
     {
       key: "whatsapp",
       title: "Add your WhatsApp number",
       hint: "Orders and table bookings are sent to it.",
       done: !!String(contact.phone_whatsapp || "").trim(),
-      href: `/c/${slug}/admin/settings`,
+      href: `/c/${slug}/admin/settings/?tab=contact`,
     },
     {
       key: "currency",
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       title: needsRate ? "Set your exchange rate" : "Choose how prices are shown",
       hint: needsRate ? "Pound prices are worked out from the rate you enter." : "Dollars, pounds, or both.",
       done: needsRate ? Number(settings.lbp_exchange_rate) > 0 : true,
-      href: `/c/${slug}/admin/settings`,
+      href: `/c/${slug}/admin/settings/?tab=pricing`,
     },
     {
       key: "dishes",

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { withRateLimit, RATE_LIMITS } from '@/lib/rate-limit/middleware';
+import { checkRateLimit, rateLimitResponse, withRateLimit, RATE_LIMITS } from '@/lib/rate-limit/middleware';
+
+// Per email as well as per address, so guessing from many addresses is still stopped
+const PER_EMAIL = { windowMs: 15 * 60 * 1000, maxRequests: 5, keyPrefix: 'superadmin-login-email' };
 import { getDb } from '@/lib/db/client';
 import { verifyPassword } from '@/lib/auth/password';
 import { signSuperAdminToken } from '@/lib/auth/jwt';
@@ -14,6 +17,9 @@ async function handler(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const perEmail = await checkRateLimit(request, PER_EMAIL, `email:${String(email).toLowerCase().trim()}`);
+    if (!perEmail.allowed) return rateLimitResponse(PER_EMAIL, perEmail.resetAt);
 
     const db = getDb();
     const result = await db.execute({
@@ -30,18 +36,19 @@ async function handler(request: NextRequest) {
 
     const superAdmin = result.rows[0];
 
-    if (!superAdmin.is_active) {
-      return NextResponse.json(
-        { error: 'Account is deactivated' },
-        { status: 403 }
-      );
-    }
-
     const isValid = await verifyPassword(password, superAdmin.password_hash as string);
     if (!isValid) {
       return NextResponse.json(
         { error: 'Invalid email or password' },
         { status: 401 }
+      );
+    }
+
+    // Only after the password is right, so this can't reveal which emails exist
+    if (!superAdmin.is_active) {
+      return NextResponse.json(
+        { error: 'Account is deactivated' },
+        { status: 403 }
       );
     }
 

@@ -188,7 +188,7 @@ export function HeroMenuDemo({ lang: siteLang }: { lang: SiteLang }) {
         {/* Header */}
         <div className="px-3 pt-3">
           <div className="flex items-center gap-2">
-            <h3 className="text-xl font-semibold">{ui.name}</h3>
+            <p className="text-xl font-semibold">{ui.name}</p>
             <span className="rounded-full bg-ui-subtle px-2 py-0.5 text-[11px] font-semibold text-ui-primary">{ui.sample}</span>
           </div>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-ui-muted">
@@ -236,7 +236,7 @@ export function HeroMenuDemo({ lang: siteLang }: { lang: SiteLang }) {
             if (!dishes.length) return null;
             return (
               <section key={cat.id} data-cat={cat.id} className="pt-3">
-                <h4 className="text-base font-semibold">{cat[lang]}</h4>
+                <p className="text-base font-semibold">{cat[lang]}</p>
                 <ul className="divide-y divide-[var(--ui-line)]">
                   {dishes.map((dish) => (
                     <li key={dish.id} className={`flex gap-2.5 py-2.5 ${dish.soldOut ? "opacity-60" : ""}`}>
@@ -320,7 +320,7 @@ export function HeroMenuDemo({ lang: siteLang }: { lang: SiteLang }) {
                   </button>
                 </div>
                 <div className="p-3">
-                  <h4 className="text-lg font-semibold">{openDish[lang][0]}</h4>
+                  <p className="text-lg font-semibold">{openDish[lang][0]}</p>
                   <p className="mt-1 text-sm text-ui-muted">{openDish[lang][1]}</p>
                   {openDish.soldOut ? (
                     <p className="mt-3 rounded-control bg-ui-subtle px-3 py-2.5 text-center text-sm font-semibold text-ui-danger">{ui.notAvailable}</p>
@@ -346,7 +346,7 @@ export function HeroMenuDemo({ lang: siteLang }: { lang: SiteLang }) {
             {sheet.kind === "cart" && (
               <div className="p-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-lg font-semibold">{ui.yourOrder}</h4>
+                  <p className="text-lg font-semibold">{ui.yourOrder}</p>
                   <button type="button" onClick={() => setSheet(null)} aria-label={ui.close} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-ui-subtle">
                     <X className="h-4 w-4" aria-hidden />
                   </button>

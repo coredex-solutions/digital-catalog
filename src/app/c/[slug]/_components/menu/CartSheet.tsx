@@ -23,7 +23,8 @@ export function CartSheet() {
     cart.length > 0 ? (
       <div>
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-menu-muted">{t.subtotal}</span>
+          {/* Items only: a delivery fee or discount is added at checkout */}
+          <span className="text-menu-muted">{t.itemsSubtotal}</span>
           <Price value={cartTotal} className="text-lg" stacked secondaryClassName="text-end" />
         </div>
         <button

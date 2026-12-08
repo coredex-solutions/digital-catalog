@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, CircleX, MessageCircle, Star } from "lucide-react";
+import { ArrowLeft, Check, CircleX, FileText, MessageCircle, Star } from "lucide-react";
 import { useCatalog } from "../../../_providers/CatalogProvider";
 import { localized } from "../../../_lib/i18n";
 import { customerStep, stayDate, whatsappLink } from "../../../_lib/whatsapp";
@@ -44,13 +44,15 @@ export interface PublicOrder {
   coupon_code: string | null;
   /** Stamps towards the next reward, when the business has a loyalty card */
   loyalty: { stamps: number; nextIsReward: boolean; every: number; rewardOrder: boolean } | null;
+  /** The order has an invoice the customer can open */
+  invoice?: boolean;
   created_at: string;
 }
 
 /** How often the page checks for a new status while the order is still open */
 const REFRESH_MS = 20_000;
 
-export function OrderStatusView({ order }: { order: PublicOrder }) {
+export function OrderStatusView({ order, token }: { order: PublicOrder; token: string }) {
   const router = useRouter();
   const { catalog, contact, settings, lang, t, priceConfig, stayRules } = useCatalog();
   const finished = order.status === "completed" || order.status === "cancelled";
@@ -365,6 +367,16 @@ export function OrderStatusView({ order }: { order: PublicOrder }) {
             {t.reviewButton}
           </a>
         </section>
+      )}
+
+      {order.invoice && (
+        <Link
+          href={`/c/${catalog.slug}/order/${token}/invoice/`}
+          className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-control border border-menu-line bg-menu-surface px-4 font-semibold"
+        >
+          <FileText className="h-5 w-5" aria-hidden />
+          {t.viewInvoice}
+        </Link>
       )}
 
       {contact?.phone_whatsapp && (

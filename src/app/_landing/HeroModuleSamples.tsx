@@ -221,7 +221,7 @@ export function HeroModuleSample({ sample: id, lang: siteLang }: { sample: Sampl
         {/* Header */}
         <div className="px-3 pt-3">
           <div className="flex items-center gap-2">
-            <h3 className="text-xl font-semibold">{sample.name[lang]}</h3>
+            <p className="text-xl font-semibold">{sample.name[lang]}</p>
             <span className="rounded-full bg-ui-subtle px-2 py-0.5 text-[11px] font-semibold text-ui-primary">{ui.sample}</span>
           </div>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-ui-muted">
@@ -248,7 +248,7 @@ export function HeroModuleSample({ sample: id, lang: siteLang }: { sample: Sampl
 
         {/* Items */}
         <section className="px-3 pt-4">
-          <h4 className="text-base font-semibold">{sample.section[lang]}</h4>
+          <p className="text-base font-semibold">{sample.section[lang]}</p>
           {visible.length === 0 && <p className="py-10 text-center text-sm text-ui-muted">{ui.noResults}</p>}
           {sample.layout === "grid" ? (
             <ul className="mt-2 grid grid-cols-2 gap-2">

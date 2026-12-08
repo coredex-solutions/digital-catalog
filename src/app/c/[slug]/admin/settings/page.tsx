@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
 import {
   CatalogAdminHeader,
@@ -14,6 +15,8 @@ import { DeliveryAreasEditor, type DeliveryAreasDraft } from "./_components/Deli
 import { PaymentMethodsEditor } from "./_components/PaymentMethodsEditor";
 import { BookingTimesEditor, type BookingTimesDraft } from "./_components/BookingTimesEditor";
 import { StayRulesEditor, type StayRulesDraft } from "./_components/StayRulesEditor";
+import { InvoiceSettingsCard } from "./_components/InvoiceSettingsCard";
+import { EMPTY_INVOICE, type InvoiceConfig } from "@/lib/orders/invoice";
 import type { PaymentConfig } from "@/lib/orders/payment";
 import type { OrderType } from "@/lib/modules/registry";
 import { useAdminLang, useCopy, useFormat } from "../_lib/i18n";
@@ -36,6 +39,7 @@ import {
   Globe,
   Banknote,
   Megaphone,
+  FileText,
 } from "lucide-react";
 import {
   compressImage,
@@ -110,14 +114,17 @@ interface Settings {
     ga_id: string;
     review_url: string;
   };
+  // Business details on invoices (lib/orders/invoice.ts)
+  invoice?: InvoiceConfig;
 }
 
 /** Part of the settings, as sent when one section is saved */
 type SettingsUpdate = { [K in keyof Settings]?: Partial<NonNullable<Settings[K]>> };
 
-type SettingsTab = "appearance" | "contact" | "pricing" | "features" | "ai" | "marketing";
+type SettingsTab = "appearance" | "contact" | "pricing" | "features" | "ai" | "marketing" | "invoices";
+const SETTINGS_TABS: readonly SettingsTab[] = ["appearance", "contact", "pricing", "features", "ai", "marketing", "invoices"];
 /** Each tab saves its own part of the settings */
-type SaveSection = "branding" | "contact" | "pricing" | "features" | "ai" | "marketing";
+type SaveSection = "branding" | "contact" | "pricing" | "features" | "ai" | "marketing" | "invoices";
 type UploadField = "logo_url" | "hero_image_url";
 
 
@@ -130,6 +137,7 @@ const copyEn = {
     features: "Features",
     ai: "AI assistant",
     marketing: "Marketing",
+    invoices: "Invoices",
   } as Record<SettingsTab, string>,
   sectionNames: {
     branding: "Branding",
@@ -138,6 +146,7 @@ const copyEn = {
     features: "Features and button labels",
     ai: "AI assistant settings",
     marketing: "Marketing",
+    invoices: "Invoice details",
   } as Record<SaveSection, string>,
   saved: (section: string) => `${section} saved.`,
   saveFailed: "Couldn't save your changes. Please try again.",
@@ -250,6 +259,7 @@ const copyEn = {
   reviewUrl: "Review link",
   reviewHint: "For Google: in your Google Business Profile, choose \"Ask for reviews\" and copy the link. A Facebook or TripAdvisor link works too.",
   saveMarketing: "Save marketing",
+  saveInvoices: "Save invoice details",
 };
 const copyAr: typeof copyEn = {
   sectionsLabel: "أقسام الإعدادات",
@@ -260,6 +270,7 @@ const copyAr: typeof copyEn = {
     features: "الميزات",
     ai: "المساعد الذكي",
     marketing: "التسويق",
+    invoices: "الفواتير",
   },
   sectionNames: {
     branding: "الهوية",
@@ -268,6 +279,7 @@ const copyAr: typeof copyEn = {
     features: "الميزات ونصوص الأزرار",
     ai: "إعدادات المساعد الذكي",
     marketing: "التسويق",
+    invoices: "بيانات الفواتير",
   },
   saved: (section) => `تم حفظ ${section}.`,
   saveFailed: "تعذّر حفظ التعديلات. يُرجى المحاولة مرة أخرى.",
@@ -374,6 +386,7 @@ const copyAr: typeof copyEn = {
   reviewUrl: "رابط التقييم",
   reviewHint: "لـ Google: من ملفك التجاري على Google اختر «طلب مراجعات» وانسخ الرابط. ويصلح أيضاً رابط فيسبوك أو TripAdvisor.",
   saveMarketing: "حفظ التسويق",
+  saveInvoices: "حفظ بيانات الفواتير",
 };
 
 /** Save button at the bottom of each tab (outside the page so it keeps focus across renders) */
@@ -558,7 +571,10 @@ function SettingsPageContent() {
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
+  // Links can open a tab directly, e.g. settings/?tab=contact from the setup checklist
+  const searchParams = useSearchParams();
+  const wantedTab = searchParams.get("tab") as SettingsTab | null;
+  const [activeTab, setActiveTab] = useState<SettingsTab>(wantedTab && SETTINGS_TABS.includes(wantedTab) ? wantedTab : "appearance");
   const [previewMode, setPreviewMode] = useState<"light" | "dark">("light");
   // The sample menu starts in the dashboard language; the owner can switch it
   const [previewLang, setPreviewLang] = useState<PreviewLang>(lang);
@@ -609,6 +625,7 @@ function SettingsPageContent() {
         const result = await res.json().catch(() => null);
         if (result?.ordering) setSettings((prev) => (prev ? { ...prev, ordering: { ...prev.ordering, ...result.ordering } } : prev));
         if (result?.marketing) setSettings((prev) => (prev ? { ...prev, marketing: result.marketing } : prev));
+        if (result?.invoice) setSettings((prev) => (prev ? { ...prev, invoice: result.invoice } : prev));
         setMessage({ type: "success", text: t.saved(t.sectionNames[section]) });
         setTimeout(() => setMessage(null), 3000);
       } else {
@@ -695,6 +712,7 @@ function SettingsPageContent() {
     { id: "features", icon: ToggleRight },
     { id: "ai", icon: Brain },
     { id: "marketing", icon: Megaphone },
+    { id: "invoices", icon: FileText },
   ];
 
   const parseRateDate = (value: string) => new Date(value.replace(" ", "T") + "Z");
@@ -1445,6 +1463,22 @@ function SettingsPageContent() {
                     </div>
                   </div>
                 </div>
+              )}
+
+              {/* Invoices: business details, VAT, numbering */}
+              {activeTab === "invoices" && (
+                <InvoiceSettingsCard
+                  value={settings.invoice ?? EMPTY_INVOICE}
+                  onChange={(invoice) => setSettings((prev) => (prev ? { ...prev, invoice } : prev))}
+                  disabled={isViewer}
+                  saveButton={
+                    <SectionSaveButton
+                      {...saveProps("invoices")}
+                      label={t.saveInvoices}
+                      onClick={() => handleSaveSection("invoices", { invoice: settings.invoice ?? EMPTY_INVOICE })}
+                    />
+                  }
+                />
               )}
             </div>
           </div>

@@ -30,6 +30,9 @@ export async function sendOrder(slug: string, body: Record<string, unknown>): Pr
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      // On a weak connection, stop after 20 s and offer to try again (the same clientKey means a
+      // retry never saves the order twice)
+      signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(20_000) : undefined,
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && typeof data.number === "number") {

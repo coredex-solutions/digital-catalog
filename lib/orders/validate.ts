@@ -5,6 +5,7 @@
 
 import { ADDRESS_ORDER_TYPES, type ModuleDefinition, type OrderType } from "../modules/registry";
 import { resolveOrderTypes } from "../modules/resolve";
+import { toWesternDigits } from "../utils/digits";
 import { readVariants } from "../catalog/dish-info";
 import type { PriceConfig } from "../catalog/price";
 import { feeLine, quoteDelivery, zoneName, type DeliveryConfig } from "./delivery";
@@ -208,7 +209,8 @@ export function validateOrder(body: unknown, ctx: OrderContext): OrderValidation
   const kind: OrderKind = input.kind === "booking" ? "booking" : "order";
 
   const name = text(input.name, 80);
-  const phone = text(input.phone, 20);
+  // Arabic keyboards often type ٠-٩: read them as 0-9
+  const phone = toWesternDigits(text(input.phone, 20));
   if (!name) return fail("required", "Name is required", "name");
   const phoneDigits = phone.replace(/\D/g, "").length;
   if (phoneDigits < 7 || phoneDigits > 15) return fail("required", "A valid phone number is required", "phone");

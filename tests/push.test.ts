@@ -76,6 +76,8 @@ const order: SavedOrder = {
   staff_id: null,
   staff_name: null,
   reminded_at: null,
+  invoice_number: null,
+  invoice_issued_at: null,
   created_at: "2026-11-05 10:00:00",
   updated_at: "2026-11-05 10:00:00",
 };

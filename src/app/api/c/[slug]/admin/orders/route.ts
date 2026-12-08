@@ -5,11 +5,20 @@ import { countFor, finishedOrdersByPhone, isRewardOrder, parseLoyaltyConfig } fr
 import { countOrders, listOrders, type OrderTab } from "@/lib/orders/store";
 import { beirutNow } from "@/lib/orders/slots";
 import { parseMarketingConfig } from "@/lib/marketing";
+import { getModule } from "@/lib/modules/resolve";
+import { parseInvoiceConfig } from "@/lib/orders/invoice";
+import { ordersMatching, salesCsv } from "@/lib/orders/sales";
+import { findFilter, parseFind } from "@/lib/orders/search";
+import { csvLabels } from "../_lib/csv-labels";
 
 const TABS: OrderTab[] = ["new", "active", "done"];
 const KINDS = ["order", "booking", "request"] as const;
 
-/** GET ?tab=new|active|done&kind=order|booking|request&unpaid=1&upcoming=1&before=<created_at>: orders for the dashboard */
+/**
+ * GET ?tab=new|active|done&kind=order|booking|request&unpaid=1&upcoming=1&before=<created_at>: orders
+ * for the dashboard. A search, ?q=<name, phone or number>&from=YYYY-MM-DD&to=YYYY-MM-DD, looks
+ * through every status instead of one tab; with &format=csv (&lang=ar) it downloads what it found.
+ */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const catalog = await getCatalogBySlug(slug);
@@ -25,9 +34,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const unpaid = search.get("unpaid") === "1";
   // From today (Beirut) on, so this morning's bookings still show
   const upcoming = search.get("upcoming") === "1" ? { from: `${beirutNow().date} 00:00` } : null;
+  const find = parseFind(search.get("q"), search.get("from"), search.get("to"));
+
+  if (search.get("format") === "csv") {
+    if (!find) return NextResponse.json({ error: "Search for something or choose dates first", code: "no_search" }, { status: 400 });
+    const lang = search.get("lang") === "ar" ? "ar" : "en";
+    const settings = (await getCatalogSettings(catalog.id)) as unknown as Record<string, unknown> | null;
+    const rows = await ordersMatching(catalog.id, findFilter(find, { kind, unpaid }));
+    const csv = salesCsv(rows, null, lang, csvLabels(lang, getModule(catalog).id), parseInvoiceConfig(settings?.invoice_config).prefix);
+    const days = find.from || find.to ? `-${find.from ?? "start"}-to-${find.to ?? "today"}` : "";
+    return new NextResponse(csv, {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${slug}-orders${days}.csv"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   const [orders, counts] = await Promise.all([
-    listOrders(catalog.id, { tab, kind, unpaid, upcoming, before, limit: 50 }),
+    listOrders(catalog.id, { tab, kind, unpaid, upcoming: find ? null : upcoming, find, before, limit: 50 }),
     countOrders(catalog.id),
   ]);
   // Loyalty card: which of these orders earn the reward (the customer's Nth finished order)

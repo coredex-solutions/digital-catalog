@@ -1,3 +1,17 @@
+// Photos come from this app's own R2 bucket only. A wildcard like *.r2.dev would let the image
+// optimizer fetch and serve anyone's bucket. Without R2 settings (local development) the
+// wildcard stays so pages still render.
+function r2Hosts(): string[] {
+  const hosts: string[] = [];
+  try {
+    if (process.env.R2_PUBLIC_URL) hosts.push(new URL(process.env.R2_PUBLIC_URL).hostname);
+  } catch {
+    // An invalid R2_PUBLIC_URL is reported where photos are uploaded
+  }
+  if (process.env.R2_ACCOUNT_ID) hosts.push(`pub-${process.env.R2_ACCOUNT_ID}.r2.dev`);
+  return hosts.length > 0 ? hosts : ['*.r2.dev'];
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -7,10 +21,7 @@ const nextConfig = {
         protocol: 'https',
         hostname: 'images.unsplash.com',
       },
-      {
-        protocol: 'https',
-        hostname: '*.r2.dev',
-      },
+      ...r2Hosts().map((hostname) => ({ protocol: 'https', hostname })),
       {
         protocol: 'https',
         hostname: '*.r2.cloudflarestorage.com',
@@ -47,6 +58,11 @@ const nextConfig = {
       { source: '/c/:slug/admin/:path*', headers: noFraming },
       { source: '/superadmin/:path*', headers: noFraming },
       { source: '/superadmin', headers: noFraming },
+      // Sign-in pages can't be shown inside another site (stops click-jacking a login)
+      ...['/login', '/signup', '/forgot-password', '/reset-password'].flatMap((path) => [
+        { source: path, headers: noFraming },
+        { source: `${path}/:path*`, headers: noFraming },
+      ]),
     ];
   },
   // The app folder is the root, even when a package-lock.json sits in a parent folder

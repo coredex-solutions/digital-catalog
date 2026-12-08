@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Contact, Download, Loader2, MessageCircle, Phone, Search } from "lucide-react";
+import Link from "next/link";
+import { Contact, Download, Loader2, MessageCircle, Phone, Receipt, Search } from "lucide-react";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
 import { CatalogAdminContent, CatalogAdminHeader } from "../_components/CatalogAdminSidebar";
 import { adminNavLabels } from "../_components/adminNav";
@@ -26,6 +27,7 @@ const en = {
   stamps: "Stamps",
   call: "Call",
   whatsapp: "WhatsApp",
+  seeOrders: "Orders",
   export: "Download CSV",
   empty: "Customers appear here once they order from your page.",
   noMatch: "No customer matches your search.",
@@ -46,6 +48,7 @@ const ar: typeof en = {
   stamps: "الأختام",
   call: "اتصال",
   whatsapp: "واتساب",
+  seeOrders: "الطلبات",
   export: "تنزيل ملف CSV",
   empty: "يظهر الزبائن هنا بعد أن يطلبوا من صفحتك.",
   noMatch: "لا يوجد زبون يطابق بحثك.",
@@ -210,7 +213,14 @@ function CustomersView() {
                           <dd className="tabular-nums">{f.date(utc(customer.lastAt))}</dd>
                         </div>
                       </dl>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          href={`/c/${slug}/admin/orders/?q=${encodeURIComponent(customer.phone)}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-ui-line px-3 text-sm font-medium hover:bg-ui-subtle"
+                        >
+                          <Receipt className="h-4 w-4" aria-hidden />
+                          {t.seeOrders}
+                        </Link>
                         <a
                           href={`tel:${customer.phone}`}
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-control border border-ui-line px-3 text-sm font-medium hover:bg-ui-subtle"

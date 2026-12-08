@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getCatalogBySlug, getCatalogSettings } from "@/lib/catalog/queries";
 import { countFor, finishedOrdersByPhone, isRewardOrder, loyaltyProgress, parseLoyaltyConfig } from "@/lib/orders/loyalty";
 import { findByPublicToken } from "@/lib/orders/store";
+import { parseInvoiceConfig } from "@/lib/orders/invoice";
 import { OrderStatusView, type PublicOrder } from "./OrderStatusView";
 
 // Always fresh: the page shows the order's live status
@@ -29,7 +30,8 @@ export default async function OrderStatusPage({ params }: { params: Promise<{ sl
   if (!order) notFound();
 
   // Loyalty stamps for this phone number (finished orders), and whether this order earns the reward
-  const loyaltyConfig = parseLoyaltyConfig((await getCatalogSettings(catalog.id) as unknown as Record<string, unknown> | null)?.loyalty_config);
+  const settings = (await getCatalogSettings(catalog.id)) as unknown as Record<string, unknown> | null;
+  const loyaltyConfig = parseLoyaltyConfig(settings?.loyalty_config);
   let loyalty: PublicOrder["loyalty"] = null;
   if (loyaltyConfig.enabled && order.kind !== "booking") {
     const finished = await finishedOrdersByPhone(catalog.id);
@@ -68,8 +70,10 @@ export default async function OrderStatusPage({ params }: { params: Promise<{ sl
     discount_currency: order.discount_currency,
     coupon_code: order.coupon_code,
     loyalty,
+    // The invoice link, once the order has an invoice and the business shares invoices with customers
+    invoice: order.invoice_number != null && parseInvoiceConfig(settings?.invoice_config).customer_link,
     created_at: order.created_at,
   };
 
-  return <OrderStatusView order={publicOrder} />;
+  return <OrderStatusView order={publicOrder} token={token} />;
 }

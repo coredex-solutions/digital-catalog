@@ -10,6 +10,8 @@ import type { PriceConfig } from "../catalog/price";
 import { stockToReserve, type OrderLineSnapshot, type ValidOrder } from "./validate";
 import type { StayBooking } from "./stays";
 import { staffName, type StaffPick } from "./staff";
+import { issueInvoice } from "./invoice";
+import { findFilter, type OrderFind } from "./search";
 
 export const ORDER_STATUSES = ["new", "confirmed", "ready", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -62,6 +64,9 @@ export interface SavedOrder {
   staff_name: string | null;
   /** When the team sent the customer a reminder */
   reminded_at: string | null;
+  /** The business's invoice number for this order (lib/orders/invoice.ts); null = no invoice yet */
+  invoice_number: number | null;
+  invoice_issued_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -108,6 +113,8 @@ function toOrder(row: Record<string, unknown>): SavedOrder {
     staff_id: str(row.staff_id),
     staff_name: str(row.staff_name),
     reminded_at: str(row.reminded_at),
+    invoice_number: num(row.invoice_number),
+    invoice_issued_at: str(row.invoice_issued_at),
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? ""),
   };
@@ -148,7 +155,22 @@ export async function setOrderPaid(catalogId: string, orderId: string, paid: boo
     args: [orderId, catalogId],
   });
   const row = rowsOf(result)[0];
-  return row ? toOrder(row) : null;
+  if (!row) return null;
+  if (paid && row.invoice_number == null) return (await withInvoice(catalogId, toOrder(row)));
+  return toOrder(row);
+}
+
+/**
+ * Paid or finished orders get their invoice number. A database from before invoices (migration
+ * not run yet) just keeps working without one.
+ */
+async function withInvoice(catalogId: string, order: SavedOrder): Promise<SavedOrder> {
+  try {
+    if (await issueInvoice(catalogId, order.id)) return (await getOrder(catalogId, order.id)) ?? order;
+  } catch (error) {
+    console.warn("Couldn't issue the invoice:", error instanceof Error ? error.message : error);
+  }
+  return order;
 }
 
 export type CreateResult =
@@ -418,10 +440,25 @@ export async function listOrders(
     unpaid?: boolean;
     /** Bookings and appointments still to come, by their time (the tab is ignored) */
     upcoming?: { from: string } | null;
+    /** A search by name, phone, number or days: every status, newest first (the tab is ignored) */
+    find?: OrderFind | null;
     limit?: number;
     before?: string | null;
   }
 ): Promise<SavedOrder[]> {
+  if (options.find) {
+    const filter = findFilter(options.find, { kind: options.kind, unpaid: options.unpaid });
+    const args: (string | number)[] = [catalogId, ...filter.args];
+    let sql = `SELECT * FROM orders WHERE catalog_id = ?${filter.sql ? ` AND ${filter.sql}` : ""}`;
+    if (options.before) {
+      sql += " AND created_at < ?";
+      args.push(options.before);
+    }
+    sql += " ORDER BY created_at DESC, number DESC LIMIT ?";
+    args.push(Math.min(Math.max(options.limit ?? 50, 1), 100));
+    const result = await getDb().execute({ sql, args });
+    return rowsOf(result).map(toOrder);
+  }
   if (options.upcoming) {
     const result = await getDb().execute({
       sql: `SELECT * FROM orders WHERE catalog_id = ? AND kind != 'order' AND status IN ('new', 'confirmed', 'ready')
@@ -437,7 +474,8 @@ export async function listOrders(
     sql += " AND kind = ?";
     args.push(options.kind);
   }
-  if (options.unpaid) sql += " AND payment_method IS NOT NULL AND paid_at IS NULL";
+  // Table orders are paid at the table, so they count as unpaid until marked paid too
+  if (options.unpaid) sql += " AND (payment_method IS NOT NULL OR order_type = 'dine_in') AND paid_at IS NULL";
   const oldestFirst = options.tab !== "done";
   if (options.before && !oldestFirst) {
     sql += " AND created_at < ?";
@@ -561,5 +599,6 @@ export async function setOrderStatus(catalogId: string, orderId: string, status:
     const now = rowsOf(again)[0];
     return now ? { ok: true, order: toOrder(now) } : { ok: false, code: "not_found" };
   }
-  return { ok: true, order: toOrder(updated) };
+  const saved = toOrder(updated);
+  return { ok: true, order: status === "completed" && saved.invoice_number == null ? await withInvoice(catalogId, saved) : saved };
 }
