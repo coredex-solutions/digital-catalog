@@ -23,7 +23,8 @@ export function WasPrice({ item, className }: { item: MenuItem; className?: stri
 /** Small facts under an item: how long a service takes, "Only 3 left" */
 export function ItemFacts({ item, className }: { item: MenuItem; className?: string }) {
   const { t } = useCatalog();
-  const low = item.is_available !== false && item.stock_qty != null && item.stock_qty > 0 && item.stock_qty <= LOW_STOCK;
+  // Counted per option, "Only 3 left" is said per option where it is picked, not for the total
+  const low = item.is_available !== false && !item.option_stock && item.stock_qty != null && item.stock_qty > 0 && item.stock_qty <= LOW_STOCK;
   if (!item.duration_minutes && !low) return null;
   return (
     <p className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium", className)}>

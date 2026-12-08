@@ -3,6 +3,8 @@
 // in Beirut time, like the sales report (lib/orders/sales.ts).
 
 import { getDb } from "../db/client";
+import { readVariants } from "../catalog/dish-info";
+import { readOptionStock } from "../catalog/option-stock";
 import { beirutMoment, buildSalesReport, ordersBetween, shiftDay, type ProductSales, type SalesRow } from "./sales";
 import type { OrderLineSnapshot } from "./validate";
 
@@ -37,10 +39,37 @@ export interface AgendaEntry {
 }
 
 export interface LowStockItem {
+  /** The item id, or "itemId:optionId" for one option of it (unique, for lists) */
+  key: string;
   id: string;
   name_en: string;
   name_ar: string;
+  /** The option, when stock is counted per option */
+  option_en?: string;
+  option_ar?: string;
   stock_qty: number;
+}
+
+/**
+ * Running-low entries from item rows (id, names, stock_qty, variant_stock, variants): the item,
+ * or each of its options when stock is counted per option. Lowest first. Pure, for tests.
+ */
+export function lowStockFrom(rows: Record<string, unknown>[]): LowStockItem[] {
+  const out: LowStockItem[] = [];
+  for (const row of rows) {
+    const base = { id: String(row.id), name_en: String(row.name_en ?? ""), name_ar: String(row.name_ar ?? "") };
+    const optionStock = readOptionStock(row.variant_stock);
+    if (!optionStock) {
+      const left = Number(row.stock_qty);
+      if (row.stock_qty != null && Number.isFinite(left) && left <= LOW_STOCK) out.push({ key: base.id, ...base, stock_qty: left });
+      continue;
+    }
+    for (const option of readVariants(row.variants)) {
+      const left = optionStock[option.id] ?? 0;
+      if (left <= LOW_STOCK) out.push({ key: `${base.id}:${option.id}`, ...base, option_en: option.name_en, option_ar: option.name_ar, stock_qty: left });
+    }
+  }
+  return out.sort((a, b) => a.stock_qty - b.stock_qty || a.name_en.localeCompare(b.name_en));
 }
 
 export interface TodaySummary {
@@ -165,21 +194,20 @@ export async function loadToday(catalogId: string, at = new Date()): Promise<Tod
       args: [catalogId, date, tomorrow, date, tomorrow],
     }),
     db.execute({
-      sql: `SELECT id, name_en, name_ar, stock_qty FROM menu_items
-            WHERE catalog_id = ? AND stock_qty IS NOT NULL AND stock_qty <= ?
+      // Items low as a whole, and items counted per option with any option low
+      sql: `SELECT id, name_en, name_ar, stock_qty, variant_stock, variants FROM menu_items
+            WHERE catalog_id = ? AND stock_qty IS NOT NULL
+              AND ((variant_stock IS NULL AND stock_qty <= ?)
+                OR (variant_stock IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(variants) v
+                      WHERE COALESCE(json_extract(variant_stock, '$."' || json_extract(v.value, '$.id') || '"'), 0) <= ?)))
             ORDER BY stock_qty ASC, name_en ASC LIMIT 100`,
-      args: [catalogId, LOW_STOCK],
+      args: [catalogId, LOW_STOCK, LOW_STOCK],
     }),
   ]);
 
   const figures = dayFigures(orders, { date, time });
   const schedule = agendaFrom(rowsOf(agenda), date);
-  const low = rowsOf(stock).map((row) => ({
-    id: String(row.id),
-    name_en: String(row.name_en ?? ""),
-    name_ar: String(row.name_ar ?? ""),
-    stock_qty: Number(row.stock_qty),
-  }));
+  const low = lowStockFrom(rowsOf(stock));
   const q = queue.rows[0];
   return {
     date,

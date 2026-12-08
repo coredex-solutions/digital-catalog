@@ -53,6 +53,8 @@ export interface MenuItem {
   allergens?: AllergenCode[] | null;
   /** Units left when the stock add-on tracks this item; null = not tracked */
   stock_qty?: number | null;
+  /** Units left per option, when stock is counted per option ({ optionId: units }); else null */
+  option_stock?: Record<string, number> | null;
   /** Old price, shown crossed out (always higher than price) */
   compare_at_price?: number | null;
   /** How long a service takes */
@@ -122,11 +124,23 @@ function limitOf(item: Pick<MenuItem, "stock_qty" | "unit_count">): number | nul
   return null;
 }
 
-/** Most of an item a customer can still add: what stock is left minus what is already in the order */
-export function remainingFor(item: Pick<MenuItem, "id" | "stock_qty" | "unit_count">, cart: CartItem[]): number {
+/**
+ * Most of an item a customer can still add: what stock is left minus what is already in the order.
+ * With stock per option and an option given, that option's count is the limit too.
+ */
+export function remainingFor(item: Pick<MenuItem, "id" | "stock_qty" | "unit_count" | "option_stock">, cart: CartItem[], optionId?: string | null): number {
   const limit = limitOf(item);
-  if (limit === null) return MAX_LINE_QUANTITY;
-  return Math.max(0, limit - cartQuantityOf(cart, item.id));
+  let room = limit === null ? MAX_LINE_QUANTITY : Math.max(0, limit - cartQuantityOf(cart, item.id));
+  if (item.option_stock && optionId) {
+    const inCart = cart.reduce((sum, line) => (line.id === item.id && line.variant?.id === optionId ? sum + line.quantity : sum), 0);
+    room = Math.min(room, Math.max(0, (item.option_stock[optionId] ?? 0) - inCart));
+  }
+  return room;
+}
+
+/** Units left of one option, when stock is counted per option; null = not counted per option */
+export function optionLeft(item: Pick<MenuItem, "option_stock">, optionId: string): number | null {
+  return item.option_stock ? (item.option_stock[optionId] ?? 0) : null;
 }
 
 /** How many of a dish are in the order, across all its lines */
@@ -390,8 +404,8 @@ export function CatalogProvider({
     const key = cartLineKey(item.id, normalized, variant?.id);
     let added = true;
     setCart((prev) => {
-      // Never more than the stock left (counting the item's other lines)
-      const room = remainingFor(item, prev);
+      // Never more than the stock left (counting the item's other lines, and the option's)
+      const room = remainingFor(item, prev, variant?.id);
       const take = Math.min(amount, room);
       if (take <= 0) {
         added = false;
@@ -415,6 +429,7 @@ export function CatalogProvider({
           currency: item.currency,
           image_url: item.image_url,
           stock_qty: item.stock_qty,
+          option_stock: item.option_stock,
           unit_count: item.unit_count,
           max_guests: item.max_guests,
           duration_minutes: item.duration_minutes,
@@ -438,10 +453,17 @@ export function CatalogProvider({
       if (next <= 0) return prev.filter((line) => line.key !== lineKey);
       return prev.map((line) => {
         if (line.key !== lineKey) return line;
-        // Room = stock left once the item's other lines are counted
+        // Room = stock left once the item's other lines are counted (and, per option, the
+        // option's other lines)
         const others = prev.filter((l) => l.id === line.id && l.key !== lineKey).reduce((sum, l) => sum + l.quantity, 0);
         const limit = limitOf(line);
-        const cap = limit === null ? next : Math.max(1, limit - others);
+        let cap = limit === null ? next : Math.max(1, limit - others);
+        if (line.option_stock && line.variant) {
+          const sameOption = prev
+            .filter((l) => l.id === line.id && l.key !== lineKey && l.variant?.id === line.variant!.id)
+            .reduce((sum, l) => sum + l.quantity, 0);
+          cap = Math.min(cap, Math.max(1, (line.option_stock[line.variant.id] ?? 0) - sameOption));
+        }
         return { ...line, quantity: Math.min(next, cap) };
       });
     });
@@ -594,7 +616,8 @@ export function CatalogProvider({
           if (!line || typeof line !== "object") continue;
           const item = byId.get(String(line.id));
           const quantity = clampQuantity(line.quantity);
-          if (!item || quantity <= 0) continue;
+          // Sold out since the last visit: nothing to restore
+          if (!item || quantity <= 0 || item.is_available === false) continue;
           const note = normalizeNote(typeof line.note === "string" ? line.note : "");
           // A dish with options needs a still-existing option; otherwise the line is dropped
           const savedVariantId = line.variant && typeof line.variant.id === "string" ? line.variant.id : null;
@@ -616,16 +639,22 @@ export function CatalogProvider({
             currency: item.currency,
             image_url: item.image_url,
             stock_qty: item.stock_qty,
+            option_stock: item.option_stock,
             unit_count: item.unit_count,
             max_guests: item.max_guests,
             duration_minutes: item.duration_minutes,
-            quantity: Math.min(clampQuantity((existing?.quantity || 0) + quantity), limitOf(item) ?? MAX_LINE_QUANTITY),
+            quantity: Math.min(
+              clampQuantity((existing?.quantity || 0) + quantity),
+              limitOf(item) ?? MAX_LINE_QUANTITY,
+              variant && item.option_stock ? (item.option_stock[variant.id] ?? 0) : MAX_LINE_QUANTITY
+            ),
             note: note || undefined,
             variant,
           });
         }
-        // The saved cart is only readable on the client; restoring it in render would break hydration
-        setCart([...restored.values()]);
+        // The saved cart is only readable on the client; restoring it in render would break hydration.
+        // Lines with nothing left of them (an option that sold out) are dropped.
+        setCart([...restored.values()].filter((line) => line.quantity > 0));
       }
     } catch {
       // Ignore an invalid saved cart

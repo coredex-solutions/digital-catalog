@@ -124,10 +124,12 @@ export async function notifyWaitlist(catalogId: string, slug: string, date: stri
 /** Products named in one running-low notification; the rest are counted */
 const STOCK_NAMED = 4;
 
-/** "Running low" / "Olive oil: 3 left · Za'atar: sold out", opening the products page */
+/** "Running low" / "Olive oil: 3 left · Scarf (Red): sold out", opening the products page */
 export function stockNotification(items: StockAlert[], lang: "en" | "ar", slug: string, orderNumber: number) {
   const named = items.slice(0, STOCK_NAMED).map((item) => {
-    const name = (lang === "ar" ? item.name_ar || item.name_en : item.name_en || item.name_ar).trim();
+    const product = (lang === "ar" ? item.name_ar || item.name_en : item.name_en || item.name_ar).trim();
+    const option = (lang === "ar" ? item.option_ar || item.option_en : item.option_en || item.option_ar)?.trim();
+    const name = option ? `${product} (${option})` : product;
     if (item.stock_qty <= 0) return lang === "ar" ? `${name}: نفد` : `${name}: sold out`;
     return lang === "ar" ? `${name}: بقي ${item.stock_qty}` : `${name}: ${item.stock_qty} left`;
   });

@@ -158,12 +158,21 @@ export function readDishInfo(row: { variants?: unknown; dietary?: unknown; aller
 
 // ---- Validating owner input (strict: errors are returned to the form) ----
 
+/** "o" and 10 random base-36 characters (about 52 bits): never repeats in practice */
+function newOptionId(): string {
+  const bytes = new Uint8Array(10);
+  globalThis.crypto.getRandomValues(bytes);
+  return `o${Array.from(bytes, (b) => (b % 36).toString(36)).join("")}`;
+}
+
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /**
  * Validate options from a request. null/[] means no options. Each option needs an English or
  * Arabic name and a valid price; names are trimmed and capped. Existing ids are kept (so saved
- * carts still match), missing or duplicate ids are generated.
+ * carts still match), missing or duplicate ids are generated. New ids are random, never the id of
+ * an option removed earlier: carts, published pages and per-option stock (option-stock.ts) all key
+ * by id, so a new "Blue" must not take over a removed "Red".
  */
 export function parseVariantsInput(value: unknown): Parsed<DishVariant[]> {
   if (value === null || value === undefined || value === "") return { ok: true, value: [] };
@@ -190,12 +199,11 @@ export function parseVariantsInput(value: unknown): Parsed<DishVariant[]> {
     }
     return null;
   });
-  let next = 1;
   const variants = drafts.map((d, i) => {
     let id = kept[i];
     if (!id) {
-      while (used.has(`v${next}`)) next++;
-      id = `v${next}`;
+      do id = newOptionId();
+      while (used.has(id));
       used.add(id);
     }
     return { id, name_en: d.name_en, name_ar: d.name_ar, price: d.price };

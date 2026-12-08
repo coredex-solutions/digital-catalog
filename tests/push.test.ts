@@ -93,8 +93,14 @@ test("the notification names the order, customer, total and table, and opens the
   assert.equal(ar.body, "Rami · 2026-11-06 10:30");
 });
 
-test("stockAlerts: only products this order took into running low or sold out", () => {
-  const taken = new Map([["a", 2], ["b", 1], ["c", 3], ["d", 1], ["e", 4]]);
+test("stockAlerts: only products (or options) this order took into running low or sold out", () => {
+  const taken = [
+    { itemId: "a", optionId: null, quantity: 2 },
+    { itemId: "b", optionId: null, quantity: 1 },
+    { itemId: "c", optionId: null, quantity: 3 },
+    { itemId: "d", optionId: null, quantity: 1 },
+    { itemId: "e", optionId: null, quantity: 4 },
+  ];
   const after = [
     { id: "a", name_en: "Olive oil", name_ar: "زيت زيتون", stock_qty: 4 }, // 6 -> 4: turned low
     { id: "b", name_en: "Soap", name_ar: "صابون", stock_qty: 3 }, // 4 -> 3: already low, no repeat
@@ -110,6 +116,27 @@ test("stockAlerts: only products this order took into running low or sold out", 
   assert.deepEqual(stockAlerts([], taken), []);
 });
 
+test("stockAlerts: per option, named, judged on the item's state after all its lines", () => {
+  const variants = JSON.stringify([
+    { id: "r", name_en: "Red", name_ar: "أحمر", price: 20 },
+    { id: "b", name_en: "Blue", name_ar: "أزرق", price: 20 },
+    { id: "g", name_en: "Green", name_ar: "أخضر", price: 20 },
+  ]);
+  const row = (stock: Record<string, number>) => ({ id: "scarf", name_en: "Scarf", name_ar: "وشاح", stock_qty: Object.values(stock).reduce((a, b) => a + b, 0), variant_stock: JSON.stringify(stock), variants });
+  // Red 8 -> 3 (low), Blue 1 -> 0 (sold out), Green untouched at 2; total 11 -> 5
+  const after = [row({ r: 3, b: 1, g: 2 }), row({ r: 3, b: 0, g: 2 })];
+  const alerts = stockAlerts(after, [
+    { itemId: "scarf", optionId: "r", quantity: 5 },
+    { itemId: "scarf", optionId: "b", quantity: 1 },
+  ]);
+  assert.deepEqual(
+    alerts.map((a) => [a.option_en, a.stock_qty]),
+    [["Blue", 0], ["Red", 3]]
+  );
+  // The item total crossing 5 is not announced on its own: its options are
+  assert.ok(alerts.every((a) => a.option_en));
+});
+
 test("stockNotification: names a few products, per language, and opens the products page", () => {
   const items = [
     { id: "c", name_en: "Zaatar", name_ar: "زعتر", stock_qty: 0 },
@@ -123,6 +150,7 @@ test("stockNotification: names a few products, per language, and opens the produ
   const ar = stockNotification(items, "ar", "souk", 12);
   assert.equal(ar.body, "زعتر: نفد · Olive oil: بقي 3");
   assert.equal(stockNotification([items[0]], "en", "souk", 12).title, "Sold out");
+  assert.equal(stockNotification([{ id: "s", name_en: "Scarf", name_ar: "وشاح", option_en: "Red", option_ar: "أحمر", stock_qty: 2 }], "ar", "souk", 3).body, "وشاح (أحمر): بقي 2");
   const many = Array.from({ length: 6 }, (_, i) => ({ id: `i${i}`, name_en: `P${i}`, name_ar: "", stock_qty: 1 }));
   assert.match(stockNotification(many, "en", "souk", 1).body, /P3: 1 left · and 2 more$/);
 });

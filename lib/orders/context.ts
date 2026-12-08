@@ -1,6 +1,7 @@
 // The order rules for one catalog, built from its published data (getFullCatalogData).
 
 import { getPriceConfig } from "../catalog/price";
+import { readOptionStock } from "../catalog/option-stock";
 import { getModule, resolveAddons } from "../modules/resolve";
 import type { getFullCatalogData } from "../catalog/queries";
 import { beirutToday, type OrderContext, type OrderableItem } from "./validate";
@@ -37,6 +38,7 @@ export function buildOrderContext(data: CatalogData): OrderContext {
       is_available: isItemAvailable(row, trackStock),
       stock_qty: trackStock ? stock : null,
       variants: row.variants,
+      option_stock: trackStock ? readOptionStock(row.variant_stock) : null,
       duration_minutes: positive(row.duration_minutes),
       unit_count: positive(row.unit_count),
       max_guests: positive(row.max_guests),

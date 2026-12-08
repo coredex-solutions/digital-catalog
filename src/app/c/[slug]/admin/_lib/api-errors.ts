@@ -49,6 +49,10 @@ const EXACT: Record<string, string> = {
   "Choose another day": "اختر يوماً آخر.",
   "The waiting list for this day is full": "قائمة الانتظار لهذا اليوم ممتلئة.",
   "Stock must be a whole number of 0 or more": "المخزون يجب أن يكون عدداً صحيحاً يساوي 0 أو أكثر.",
+  "Add options before counting stock for each one": "أضف الخيارات أولاً، ثم احسب المخزون لكل خيار.",
+  "Enter the stock for each option": "أدخل المخزون لكل خيار.",
+  "The stock changed while you were editing. Check the new numbers and save again.": "تغيّر المخزون أثناء التعديل. راجع الأرقام الجديدة واحفظ مرة أخرى.",
+  "Couldn't save the changes. Please try again.": "تعذّر حفظ التغييرات. يُرجى المحاولة مرة أخرى.",
   "The old price must be a number of 0 or more": "السعر القديم يجب أن يكون رقماً يساوي 0 أو أكثر.",
   "Duration must be between 5 minutes and 24 hours": "المدة يجب أن تكون بين 5 دقائق و24 ساعة.",
   // Sent to customers (the page shows its own words by code); listed so nothing shows in English

@@ -7,6 +7,8 @@ export interface AiWaiterCatalog {
   business_type: string;
   /** Main module (lib/modules); null before migration 20261105 */
   module: string | null;
+  /** Add-ons as stored (JSON text; null = the module's defaults), e.g. whether stock is tracked */
+  addons: string | null;
   /** The owner switched the AI waiter on in settings */
   aiWaiterEnabled: boolean;
   /** The catalog has an active subscription that has not expired */
@@ -22,7 +24,7 @@ export async function getAiWaiterCatalog(slug: string): Promise<AiWaiterCatalog 
   const db = getDb();
   const result = await db.execute({
     sql: `
-      SELECT c.id, c.name, c.business_type, c.module, s.ai_waiter_enabled,
+      SELECT c.id, c.name, c.business_type, c.module, c.addons, s.ai_waiter_enabled,
         (SELECT sub.expires_at FROM catalog_subscriptions sub
           WHERE sub.catalog_id = c.id AND sub.is_active = 1 LIMIT 1) as expires_at,
         (SELECT sub.subscription_type FROM catalog_subscriptions sub
@@ -47,6 +49,7 @@ export async function getAiWaiterCatalog(slug: string): Promise<AiWaiterCatalog 
     name: String(row.name),
     business_type: String(row.business_type || ''),
     module: row.module == null ? null : String(row.module),
+    addons: row.addons == null ? null : String(row.addons),
     // Switched on in settings, on a plan that includes it (not Starter)
     aiWaiterEnabled: Number(row.ai_waiter_enabled || 0) === 1 && planHasAiAssistant(row.subscription_type == null ? null : String(row.subscription_type)),
     subscriptionLive: Number(row.active_subscriptions || 0) > 0 && notExpired,

@@ -8,6 +8,7 @@ import { resolveOrderTypes } from "../modules/resolve";
 import { toWesternDigits } from "../utils/digits";
 import { readVariants } from "../catalog/dish-info";
 import type { PriceConfig } from "../catalog/price";
+import type { OptionStock, Reservation } from "../catalog/option-stock";
 import { feeLine, quoteDelivery, zoneName, type DeliveryConfig } from "./delivery";
 import { PAY_AT_TABLE, type PaymentConfig, type PaymentMethod } from "./payment";
 import { fitsSlot, requestMinutes, staffChoices, staffForTime, usesStaff, type BeirutNow, type BookingConfig, type HoursRow } from "./slots";
@@ -25,9 +26,11 @@ export interface OrderableItem {
   price: number;
   currency: string;
   is_available: boolean;
-  /** Units left; null = not tracked */
+  /** Units left; null = not tracked. Counted per option: the sum over the published options */
   stock_qty: number | null;
   variants: unknown;
+  /** Units left per option when stock is counted per option (lib/catalog/option-stock.ts); else null */
+  option_stock?: OptionStock | null;
   /** Length of a service, for set appointment times; null = not set */
   duration_minutes?: number | null;
   /** Stays: identical rooms or chalets this item is (null = 1) */
@@ -84,6 +87,8 @@ export interface OrderLineSnapshot {
   note: string | null;
   /** Units taken from stock (given back if the order is cancelled) */
   reserved: number;
+  /** The reserved units came from the option's own count, not the item's (absent on older orders) */
+  stock_option?: boolean;
 }
 
 export interface ValidOrder {
@@ -353,14 +358,31 @@ export function validateOrder(body: unknown, ctx: OrderContext): OrderValidation
     });
   }
 
-  // Stock: only for tracked items, and only when the stock add-on is on
+  // Stock: only for tracked items, and only when the stock add-on is on. Items counted per
+  // option are checked per option (an option without a count has none left); the others as a whole.
   if (ctx.trackStock) {
+    const wantedPerOption = new Map<string, number>();
+    for (const line of lines) {
+      const optionStock = byId.get(line.item_id)!.option_stock;
+      if (optionStock && line.variant_id) {
+        const key = `${line.item_id}\u0001${line.variant_id}`;
+        wantedPerOption.set(key, (wantedPerOption.get(key) || 0) + line.quantity);
+        if (wantedPerOption.get(key)! > (optionStock[line.variant_id] ?? 0)) return fail("stock_changed", "Not enough stock for an item");
+      }
+    }
     for (const [itemId, wanted] of wantedPerItem) {
-      const stock = byId.get(itemId)!.stock_qty;
-      if (stock !== null && wanted > stock) return fail("stock_changed", "Not enough stock for an item");
+      const item = byId.get(itemId)!;
+      if (item.option_stock) continue;
+      if (item.stock_qty !== null && wanted > item.stock_qty) return fail("stock_changed", "Not enough stock for an item");
     }
     for (const line of lines) {
-      if (byId.get(line.item_id)!.stock_qty !== null) line.reserved = line.quantity;
+      const item = byId.get(line.item_id)!;
+      if (item.option_stock && line.variant_id) {
+        line.reserved = line.quantity;
+        line.stock_option = true;
+      } else if (!item.option_stock && item.stock_qty !== null) {
+        line.reserved = line.quantity;
+      }
     }
   }
 
@@ -458,11 +480,19 @@ export function validateOrder(body: unknown, ctx: OrderContext): OrderValidation
   };
 }
 
-/** How much stock each tracked item takes for an order (summed over its lines) */
-export function stockToReserve(lines: Pick<OrderLineSnapshot, "item_id" | "reserved">[]): Map<string, number> {
-  const out = new Map<string, number>();
+/**
+ * The stock an order takes, summed per item, or per option for lines that took from an option's
+ * own count. Cancelling and reopening use the same list, so stock moves back exactly as it came.
+ */
+export function stockToReserve(lines: Pick<OrderLineSnapshot, "item_id" | "variant_id" | "reserved" | "stock_option">[]): Reservation[] {
+  const out = new Map<string, Reservation>();
   for (const line of lines) {
-    if (line.reserved > 0) out.set(line.item_id, (out.get(line.item_id) || 0) + line.reserved);
+    if (!(line.reserved > 0)) continue;
+    const optionId = line.stock_option && line.variant_id ? line.variant_id : null;
+    const key = optionId ? `${line.item_id}\u0001${optionId}` : line.item_id;
+    const existing = out.get(key);
+    if (existing) existing.quantity += line.reserved;
+    else out.set(key, { itemId: line.item_id, optionId, quantity: line.reserved });
   }
-  return out;
+  return [...out.values()];
 }

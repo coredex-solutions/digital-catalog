@@ -4,8 +4,8 @@ import { MenuImage } from "./MenuImage";
 import { CircleSlash } from "lucide-react";
 import { useState } from "react";
 import { formatPrice } from "@/lib/catalog/price";
-import { cartQuantityOf, needsVariant, remainingFor, useCatalog } from "../../_providers/CatalogProvider";
-import { ItemFacts, WasPrice } from "./ItemMeta";
+import { cartQuantityOf, needsVariant, optionLeft, remainingFor, useCatalog } from "../../_providers/CatalogProvider";
+import { ItemFacts, LOW_STOCK, WasPrice } from "./ItemMeta";
 import { allergenLabel, dietaryLabel, lowestVariantPrice, variantName } from "@/lib/catalog/dish-info";
 import { localized } from "../../_lib/i18n";
 import { Price } from "./Price";
@@ -54,8 +54,9 @@ export function ItemSheet() {
   const lineTotal = formatPrice((stayPrice ?? unitPrice) * quantity, item.currency, priceConfig, lang);
   const canAdd = !hasOptions || !!variant;
   const fromPrice = lowestVariantPrice(item.variants);
-  // Never more than the stock left after what is already in the order
-  const room = freeRooms === null ? remainingFor(item, cart) : Math.min(remainingFor(item, cart), Math.max(0, freeRooms - inCart));
+  // Never more than the stock left after what is already in the order (per option, when counted so)
+  const left = remainingFor(item, cart, variant?.id);
+  const room = freeRooms === null ? left : Math.min(left, Math.max(0, freeRooms - inCart));
 
   const footer = orderingEnabled && !soldOut && module.nights && !stay ? (
     <button
@@ -155,24 +156,34 @@ export function ItemSheet() {
           <fieldset className="mt-5">
             <legend className="text-sm font-semibold">{t.options}</legend>
             <div className="mt-2 grid gap-2">
-              {item.variants!.map((option) => (
-                <label
-                  key={option.id}
-                  className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 ${variantId === option.id ? "border-brand-ink bg-menu-raised" : "border-menu-line"}`}
-                >
-                  <input
-                    type="radio"
-                    name="item-option"
-                    value={option.id}
-                    checked={variantId === option.id}
-                    onChange={() => setVariantId(option.id)}
-                    disabled={soldOut}
-                    className="h-5 w-5 accent-[var(--brand)]"
-                  />
-                  <span className="flex-1 font-medium">{variantName(option, lang)}</span>
-                  <Price amount={option.price} currency={item.currency} stacked className="items-end text-end" />
-                </label>
-              ))}
+              {item.variants!.map((option) => {
+                // Stock counted per option: a sold-out option stays listed but can't be picked
+                const units = optionLeft(item, option.id);
+                const optionGone = units !== null && units <= 0;
+                return (
+                  <label
+                    key={option.id}
+                    className={`flex min-h-12 items-center gap-3 rounded-control border px-4 ${optionGone ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${variantId === option.id ? "border-brand-ink bg-menu-raised" : "border-menu-line"}`}
+                  >
+                    <input
+                      type="radio"
+                      name="item-option"
+                      value={option.id}
+                      checked={variantId === option.id}
+                      onChange={() => setVariantId(option.id)}
+                      disabled={soldOut || optionGone}
+                      className="h-5 w-5 accent-[var(--brand)]"
+                    />
+                    <span className="flex-1">
+                      <span className="block font-medium">{variantName(option, lang)}</span>
+                      {units !== null && units <= LOW_STOCK && (
+                        <span className={`block text-xs font-medium ${optionGone ? "text-menu-muted" : "text-menu-warning"}`}>{optionGone ? t.soldOut : t.onlyLeft(units)}</span>
+                      )}
+                    </span>
+                    <Price amount={option.price} currency={item.currency} stacked className="items-end text-end" />
+                  </label>
+                );
+              })}
             </div>
             {orderingEnabled && !soldOut && !variant && (
               <p id="item-option-hint" className="mt-2 text-sm text-menu-muted">{t.optionRequired}</p>

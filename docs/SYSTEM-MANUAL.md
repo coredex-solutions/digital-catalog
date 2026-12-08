@@ -48,7 +48,7 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | Sales | Sales, orders, average order and customers (new and returning) for any dates, each compared with the period before; a sales chart; best sellers; how customers pay and order; top delivery areas; busiest hours and days; coupon results; and a CSV of every order for the accountant |
 | Customers | A list built from orders: visits, total spent, last order, the customer's orders, WhatsApp and call buttons, CSV export |
 | Offers | Coupons and the loyalty card |
-| Items and categories | Adds products, prices, photos, stock, sizes and extras. AI can enhance photos, import a menu from a photo or file, and write descriptions in Arabic and English. "Select" changes many products at once: show or hide them, mark them sold out or available, move them to a category, change prices by a percentage, write missing descriptions, or delete them |
+| Items and categories | Adds products, prices, photos, stock, sizes and extras. Stock can be counted for the whole product or for each option (each size or colour). AI can enhance photos, import a menu from a photo or file, and write descriptions in Arabic and English. "Select" changes many products at once: show or hide them, mark them sold out or available, move them to a category, change prices by a percentage, write missing descriptions, or delete them |
 | Publish | Edits stay in a draft until published; earlier versions can be restored |
 | About, hours, FAQs, branches | Business details shown on the page |
 | AI assistant | What the AI assistant knows and how it answers |
@@ -58,7 +58,9 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | Team | Adds staff logins with roles (owner, editor, viewer) |
 | Billing | Current plan and renewal, paid by Whish or OMT |
 
-New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open. For businesses that track stock, the same phones are also told when an order leaves a product with 5 or fewer units, or sold out. Each product is announced once when it crosses the line, not again on every later order.
+New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open. For businesses that track stock, the same phones are also told when an order leaves a product (or one of its options) with 5 or fewer units, or sold out. Each product is announced once when it crosses the line, not again on every later order.
+
+**Stock per option.** In a product with options, the owner can tick "Count stock for each option" and enter a number for each size or colour. A sold-out option stays on the page but can't be picked, the cart never holds more of an option than is left, and the product sells out when all its options have. Orders take stock from the chosen option and give it back if cancelled. The product's total is always the sum of its options. Stock changes straight away and is never undone by publishing or restoring an older version. Saving the form only writes stock if the owner changed it. If an order changed the stock while the form was open, nothing is saved: the form shows the new numbers so the owner can check them and save again. The Today panel and the running-low alerts name the option ("Scarf (Red): 2 left"), and the AI assistant only offers options that are in stock.
 
 **Invoices.** Every order gets an invoice number the first time it is marked paid or done, or when the team taps "Issue invoice" on it. Each business has its own sequence (INV-00001, INV-00002…), and a number is never reused or changed. Cancelled orders and table bookings without prices get no invoice; an order cancelled after its invoice keeps the number and the invoice says "Cancelled". The invoice page prints on A4 and "Save as PDF" in the print window gives a file. It can be sent to the customer on WhatsApp in one tap. If the business's prices include VAT (11% in Lebanon), the invoice shows how much of the total is VAT; prices don't change.
 
@@ -125,7 +127,7 @@ The app runs on one rented server. The data and photos are stored with outside s
 
 **Quality:**
 
-- 148 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, bulk product changes, AI descriptions, running-low alerts, plans and Arabic wording.
+- 156 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, bulk product changes, AI descriptions, running-low alerts, stock per option, plans and Arabic wording.
 - A full launch test on 19 November 2026 opened 255 pages in both languages at phone width, ran 51 order and booking checks and 14 email checks on a production build, and found no known security problems in the packages.
 - On 8 December 2026 a production build passed 35 end-to-end checks of invoices and the latest fixes (in Arabic and English, at phone and desktop width, including the printed PDF). Google Lighthouse on the public pages: accessibility 99–100, best practices 100, SEO 100; speed 77–95 on this office PC, to be measured again on the live site with PageSpeed Insights.
 

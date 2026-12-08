@@ -13,6 +13,7 @@ import { staffName, type StaffPick } from "./staff";
 import { issueInvoice } from "./invoice";
 import { findFilter, type OrderFind } from "./search";
 import { stockAlerts, type StockAlert } from "./stock-alerts";
+import { giveBackStock, takeStock } from "../catalog/option-stock";
 
 export const ORDER_STATUSES = ["new", "confirmed", "ready", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -363,7 +364,7 @@ async function insertOrder(
       order.note,
       order.lang,
       source,
-      reserve.size > 0 ? 1 : 0,
+      reserve.length > 0 ? 1 : 0,
       order.clientKey,
       order.deliveryFee,
       order.deliveryCurrency,
@@ -387,17 +388,12 @@ async function insertOrder(
       args: [order.couponId, id],
     });
   }
-  // Then its stock, only if the order was inserted. The menu_items_stock_not_negative trigger
-  // aborts the whole batch (order included) if any item would go below zero. What is left comes
-  // back, for the running-low alert.
+  // Then its stock (per item, or per option), only if the order was inserted. The stock
+  // triggers abort the whole batch (order included) if anything would go below zero. What is
+  // left comes back, for the running-low alert.
   const firstStock = statements.length;
-  for (const [itemId, quantity] of reserve) {
-    statements.push({
-      sql: `UPDATE menu_items SET stock_qty = stock_qty - ?
-            WHERE id = ? AND catalog_id = ? AND stock_qty IS NOT NULL AND EXISTS (SELECT 1 FROM orders WHERE id = ?)
-            RETURNING id, name_en, name_ar, stock_qty`,
-      args: [quantity, itemId, catalogId, id],
-    });
+  for (const reservation of reserve) {
+    statements.push(takeStock(catalogId, reservation, { sql: "EXISTS (SELECT 1 FROM orders WHERE id = ?)", args: [id] }));
   }
 
   try {
@@ -554,17 +550,13 @@ export async function setOrderStatus(catalogId: string, orderId: string, status:
   const statements: InStatement[] = [];
   const reserve = stockToReserve(order.lines);
   const giveBack = status === "cancelled";
-  const takeAgain = order.status === "cancelled" && reserve.size > 0;
-  for (const [itemId, quantity] of giveBack || takeAgain ? reserve : []) {
-    statements.push({
-      // Only while the order is still as read above (and holds, or doesn't hold, its stock), so
-      // two people changing it at once can't move the stock twice. Taking stock below zero makes
-      // the menu_items_stock_not_negative trigger abort the whole batch.
-      sql: `UPDATE menu_items SET stock_qty = stock_qty ${giveBack ? "+" : "-"} ?
-            WHERE id = ? AND catalog_id = ? AND stock_qty IS NOT NULL
-              AND (SELECT stock_reserved = ? AND status = ? FROM orders WHERE id = ?) = 1`,
-      args: [quantity, itemId, catalogId, giveBack ? 1 : 0, order.status, orderId],
-    });
+  const takeAgain = order.status === "cancelled" && reserve.length > 0;
+  for (const reservation of giveBack || takeAgain ? reserve : []) {
+    // Only while the order is still as read above (and holds, or doesn't hold, its stock), so
+    // two people changing it at once can't move the stock twice. Taking stock below zero makes
+    // the stock triggers abort the whole batch.
+    const guard = { sql: "(SELECT stock_reserved = ? AND status = ? FROM orders WHERE id = ?) = 1", args: [giveBack ? 1 : 0, order.status, orderId] };
+    statements.push(giveBack ? giveBackStock(catalogId, reservation, guard) : takeStock(catalogId, reservation, guard));
   }
   // A cancelled order gives its coupon use back; reopening it uses it again
   if (order.coupon_code && (giveBack || order.status === "cancelled")) {

@@ -36,6 +36,7 @@ const FILES = [
   "lib/db/migrations/20261117_staff_bookings.sql",
   "lib/db/migrations/20261118_waitlist.sql",
   "lib/db/migrations/20261208_invoices.sql",
+  "lib/db/migrations/20261209_option_stock.sql",
 ];
 
 // Tables that were only ever created by one-off scripts or at runtime
@@ -60,6 +61,13 @@ const EXTRA = [
   `CREATE TRIGGER IF NOT EXISTS menu_items_stock_not_negative
     BEFORE UPDATE OF stock_qty ON menu_items
     WHEN NEW.stock_qty IS NOT NULL AND NEW.stock_qty < 0
+    BEGIN SELECT RAISE(ABORT, 'out_of_stock'); END`,
+  // The same per option (menu_items.variant_stock): a count below zero, or one that isn't a whole
+  // number (an option sold after its entry was removed), aborts the order (lib/catalog/option-stock.ts)
+  `CREATE TRIGGER IF NOT EXISTS menu_items_option_stock_not_negative
+    BEFORE UPDATE OF variant_stock ON menu_items
+    WHEN NEW.variant_stock IS NOT NULL
+      AND EXISTS (SELECT 1 FROM json_each(NEW.variant_stock) WHERE type != 'integer' OR value < 0)
     BEGIN SELECT RAISE(ABORT, 'out_of_stock'); END`,
   `CREATE TABLE IF NOT EXISTS verification_codes (
     id TEXT PRIMARY KEY,

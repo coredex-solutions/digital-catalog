@@ -12,8 +12,14 @@ import {
   parseAllergensInput,
   parseDietaryInput,
   parseVariantsInput,
+  readVariants,
   variantsToDb,
+  type DishVariant,
 } from "@/lib/catalog/dish-info";
+import { planItemStock, readOptionStock, type StockRequest } from "@/lib/catalog/option-stock";
+
+/** Tries at a save that only tidies per-option stock, when orders keep changing it meanwhile */
+const STOCK_ATTEMPTS = 3;
 
 // PUT: Update item
 export async function PUT(
@@ -32,6 +38,9 @@ export async function PUT(
 
   try {
     const body = await request.json();
+    // Each option's stock comes with the option (new options have no id until saved)
+    const rawVariants: unknown = body.variants;
+    let newVariants: DishVariant[] | null = null;
 
     // Normalize price and currency before anything is written
     if (body.price !== undefined) {
@@ -54,6 +63,7 @@ export async function PUT(
     if (body.variants !== undefined) {
       const variants = parseVariantsInput(body.variants);
       if (!variants.ok) return NextResponse.json({ error: variants.error }, { status: 400 });
+      newVariants = variants.value;
       body.variants = variantsToDb(variants.value);
       // With options, the item's price is the cheapest option (for sorting and "from" prices)
       const lowest = lowestVariantPrice(variants.value);
@@ -77,15 +87,33 @@ export async function PUT(
 
     const db = getDb();
 
-    // Verify item belongs to this catalog
-    const check = await db.execute({
-      sql: "SELECT id FROM menu_items WHERE id = ? AND catalog_id = ?",
-      args: [id, catalog.id],
-    });
+    // Verify item belongs to this catalog (and read its stock, for the stock rules below)
+    const readCurrent = () =>
+      db.execute({ sql: "SELECT id, stock_qty, variant_stock, variants FROM menu_items WHERE id = ? AND catalog_id = ?", args: [id, catalog.id] });
+    const check = await readCurrent();
 
     if (check.rows.length === 0) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
+
+    // Stock is only sent when the owner changed it in the form. Counts per option travel with the
+    // options; `stock_seen` is what the form showed, so an order that came in meanwhile isn't
+    // overwritten without the owner seeing it.
+    const stockSent = body.stock_by_option !== undefined || body.stock_qty !== undefined;
+    const stockRequest: StockRequest | null = stockSent
+      ? {
+          byOption: body.stock_by_option === true,
+          optionCounts: Array.isArray(rawVariants) ? rawVariants.map((v) => (v && typeof v === "object" ? (v as Record<string, unknown>).stock : undefined)) : [],
+          stockQty: body.stock_qty === undefined ? null : (body.stock_qty as number | null),
+        }
+      : null;
+    const seen =
+      stockSent && body.stock_seen && typeof body.stock_seen === "object"
+        ? {
+            stock_qty: body.stock_seen.stock_qty == null ? null : Number(body.stock_seen.stock_qty),
+            variant_stock: typeof body.stock_seen.variant_stock === "string" ? body.stock_seen.variant_stock : null,
+          }
+        : null;
 
     // A moved item must stay inside this catalog's own categories
     if (body.category_id !== undefined) {
@@ -123,7 +151,6 @@ export async function PUT(
       "variants",
       "dietary",
       "allergens",
-      "stock_qty",
       "sku",
       "compare_at_price",
       "duration_minutes",
@@ -131,7 +158,7 @@ export async function PUT(
       "max_guests",
       "weekend_price",
     ];
-    const VALIDATED = ["variants", "dietary", "allergens", "stock_qty", "sku", "compare_at_price", "duration_minutes", "unit_count", "max_guests", "weekend_price"];
+    const VALIDATED = ["variants", "dietary", "allergens", "sku", "compare_at_price", "duration_minutes", "unit_count", "max_guests", "weekend_price"];
 
     for (const field of fields) {
       // Already validated and converted; null clears them (allergens: null = not checked)
@@ -154,7 +181,7 @@ export async function PUT(
       }
     }
 
-    if (updates.length === 0) {
+    if (updates.length === 0 && !stockSent) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
 
@@ -166,13 +193,50 @@ export async function PUT(
     }
 
     updates.push("updated_at = datetime('now')");
-    args.push(id);
-    args.push(catalog.id);
 
-    await db.execute({
-      sql: `UPDATE menu_items SET ${updates.join(", ")} WHERE id = ? AND catalog_id = ?`,
-      args,
-    });
+    let current = check.rows[0];
+    for (let attempt = 1; ; attempt++) {
+      const optionIds = (newVariants ?? readVariants(current.variants)).map((v) => v.id);
+      const before = readVariants(current.variants).map((v) => v.id);
+      const plan = planItemStock({
+        optionIds,
+        optionsChanged: newVariants !== null && (optionIds.length !== before.length || optionIds.some((o) => !before.includes(o))),
+        current: { stock_qty: current.stock_qty == null ? null : Number(current.stock_qty), variant_stock: readOptionStock(current.variant_stock) },
+        request: stockRequest,
+      });
+      if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
+
+      const stockSql = plan.write ? ", stock_qty = ?, variant_stock = ?" : "";
+      const stockArgs: InValue[] = plan.write ? [plan.write.stock_qty, plan.write.variant_stock] : [];
+      // Written only while stock is still what the owner saw, or (tidying only) what was just read
+      const guardSource = seen ?? (plan.write && !stockSent ? { stock_qty: current.stock_qty, variant_stock: current.variant_stock } : null);
+      const guard = guardSource ? " AND stock_qty IS ? AND variant_stock IS ?" : "";
+      const guardArgs: InValue[] = guardSource ? [guardSource.stock_qty as InValue, guardSource.variant_stock as InValue] : [];
+
+      const result = await db.execute({
+        sql: `UPDATE menu_items SET ${updates.join(", ")}${stockSql} WHERE id = ? AND catalog_id = ?${guard}`,
+        args: [...args, ...stockArgs, id, catalog.id, ...guardArgs],
+      });
+      if (result.rowsAffected > 0) break;
+
+      const fresh = (await readCurrent()).rows[0];
+      if (!fresh) return NextResponse.json({ error: "Item not found" }, { status: 404 });
+      if (seen) {
+        // An order (or a teammate) changed the stock while the form was open: nothing is saved
+        return NextResponse.json(
+          {
+            error: "The stock changed while you were editing. Check the new numbers and save again.",
+            code: "stock_changed",
+            current: { stock_qty: fresh.stock_qty ?? null, variant_stock: fresh.variant_stock ?? null },
+          },
+          { status: 409 }
+        );
+      }
+      if (attempt >= STOCK_ATTEMPTS) {
+        return NextResponse.json({ error: "Couldn't save the changes. Please try again." }, { status: 409 });
+      }
+      current = fresh;
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

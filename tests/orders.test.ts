@@ -110,7 +110,7 @@ test("stock: tracked items can't be ordered beyond what is left, summed across l
   );
   assert.ok(fine.ok);
   assert.equal(fine.order.lines[0].price, 25);
-  assert.deepEqual([...stockToReserve(fine.order.lines)], [["shirt", 2]]);
+  assert.deepEqual(stockToReserve(fine.order.lines), [{ itemId: "shirt", optionId: null, quantity: 2 }]);
 
   // Stock add-on off: quantities aren't limited or reserved
   const untracked = validateOrder(
@@ -118,7 +118,42 @@ test("stock: tracked items can't be ordered beyond what is left, summed across l
     { ...shopCtx, trackStock: false }
   );
   assert.ok(untracked.ok);
-  assert.equal(stockToReserve(untracked.order.lines).size, 0);
+  assert.equal(stockToReserve(untracked.order.lines).length, 0);
+});
+
+test("stock per option: each option has its own count, and the units come back from the same option", () => {
+  // Small: 1 left, Large: 4 left (the item total, 5, is their sum)
+  const perOption = items.map((item) => (item.id === "shirt" ? { ...item, stock_qty: 5, option_stock: { s: 1, l: 4 } } : item));
+  const shopCtx = ctx({ module: MODULES.shop, orderTypesSetting: "delivery,pickup", items: perOption });
+  const order = (lines: { itemId: string; variantId?: string; quantity: number }[]) => validateOrder({ ...customer, orderType: "pickup", lines }, shopCtx);
+
+  // Two Smalls (one line, or two lines with different notes) is more than the one left, though the total has 5
+  const twoSmall = order([{ itemId: "shirt", variantId: "s", quantity: 2 }]);
+  assert.ok(!twoSmall.ok && twoSmall.code === "stock_changed");
+  const split = validateOrder(
+    { ...customer, orderType: "pickup", lines: [{ itemId: "shirt", variantId: "s", quantity: 1 }, { itemId: "shirt", variantId: "s", quantity: 1, note: "gift" }] },
+    shopCtx
+  );
+  assert.ok(!split.ok && split.code === "stock_changed");
+
+  // 1 Small + 4 Large is everything there is: allowed, and taken per option
+  const all = order([{ itemId: "shirt", variantId: "s", quantity: 1 }, { itemId: "shirt", variantId: "l", quantity: 4 }, { itemId: "hummus", quantity: 1 }]);
+  assert.ok(all.ok);
+  assert.deepEqual(all.order.lines.map((l) => [l.reserved, l.stock_option ?? false]), [[1, true], [4, true], [0, false]]);
+  assert.deepEqual(stockToReserve(all.order.lines), [
+    { itemId: "shirt", optionId: "s", quantity: 1 },
+    { itemId: "shirt", optionId: "l", quantity: 4 },
+  ]);
+
+  // An option with no count (added in the draft, or removed) has none left
+  const noCount = validateOrder(
+    { ...customer, orderType: "pickup", lines: [{ itemId: "shirt", variantId: "l", quantity: 1 }] },
+    ctx({ module: MODULES.shop, orderTypesSetting: "delivery,pickup", items: items.map((item) => (item.id === "shirt" ? { ...item, stock_qty: 1, option_stock: { s: 1 } } : item)) })
+  );
+  assert.ok(!noCount.ok && noCount.code === "stock_changed");
+
+  // Older orders (no stock_option) give back to the item as before
+  assert.deepEqual(stockToReserve([{ item_id: "shirt", variant_id: "s", reserved: 2 }]), [{ itemId: "shirt", optionId: null, quantity: 2 }]);
 });
 
 test("services need an appointment time that isn't in the past", () => {

@@ -3,14 +3,16 @@
 //
 // Owners edit the live `categories` / `menu_items` rows: that is the draft. Publishing copies
 // them into `catalog_menu_versions` as a JSON snapshot, and guests see the latest snapshot.
-// Not versioned (stay instant): an item's sold-out switch (`is_available`) and stock count
-// (`stock_qty`, changed by orders), settings and the
+// Not versioned (stay instant): an item's sold-out switch (`is_available`) and stock counts
+// (`stock_qty` and per option `variant_stock`, changed by orders), settings and the
 // exchange rate, hours, branches, FAQs and contact details.
 // Catalogs that have never published (created before this feature) show the live rows.
 
 import { v4 as uuidv4 } from "uuid";
 import type { InStatement, ResultSet } from "@libsql/client";
 import { getDb } from "../db/client";
+import { readVariants } from "./dish-info";
+import { fitOptionStock, optionStockToDb, optionStockTotal, readOptionStock } from "./option-stock";
 
 type Row = Record<string, unknown>;
 
@@ -116,7 +118,30 @@ async function getVisibleVersion(versionId: string) {
 /** SQL for buildPublicMenu; `catalog` is the SQL for the catalog id (a parameter by default) */
 export const latestVersionSql = (catalog = "?") =>
   `SELECT id, version FROM catalog_menu_versions WHERE catalog_id = ${catalog} ORDER BY version DESC LIMIT 1`;
-export const availabilitySql = (catalog = "?") => `SELECT id, is_available, stock_qty FROM menu_items WHERE catalog_id = ${catalog}`;
+export const availabilitySql = (catalog = "?") => `SELECT id, is_available, stock_qty, variant_stock FROM menu_items WHERE catalog_id = ${catalog}`;
+
+/**
+ * An item with today's sold-out switch and stock put on it. Counted per option, its stock is the
+ * sum over the options this item has (the published ones may differ from the draft's), so "sold
+ * out" and "Only 3 left" match what can be ordered. A published item without options whose draft
+ * now counts per option has nothing it can sell until the options are published: 0.
+ * `restoring`: the item becomes the draft again, so without options it keeps its units as one count.
+ * Pure, for tests.
+ */
+export function withLiveStock(item: Row, live: Row, restoring = false): Row {
+  const optionStock = readOptionStock(live.variant_stock);
+  if (!optionStock) return { ...item, is_available: live.is_available, stock_qty: live.stock_qty ?? null, variant_stock: null };
+  const optionIds = readVariants(item.variants).map((v) => v.id);
+  if (optionIds.length === 0) {
+    return { ...item, is_available: live.is_available, stock_qty: restoring ? optionStockTotal(optionStock) : 0, variant_stock: null };
+  }
+  return {
+    ...item,
+    is_available: live.is_available,
+    stock_qty: optionStockTotal(optionStock, optionIds),
+    variant_stock: optionStockToDb(fitOptionStock(optionStock, optionIds)),
+  };
+}
 
 /**
  * Guests' menu from the latest version row (latestVersionSql) and the live sold-out switches and
@@ -132,12 +157,12 @@ export async function buildPublicMenu(catalogId: string, latest: ResultSet | nul
   const { categories, items } = await getVisibleVersion(String(head.id));
   // Sold out and stock are operational, not content: always use the live values where the item
   // still exists
-  const live = new Map((availability?.rows ?? []).map((row) => [String(row.id), row]));
+  const live = new Map((availability?.rows ?? []).map((row) => [String(row.id), row as Row]));
   return {
     categories,
     items: items.map((item) => {
       const row = live.get(String(item.id));
-      return row ? { ...item, is_available: row.is_available, stock_qty: row.stock_qty ?? null } : item;
+      return row ? withLiveStock(item, row) : item;
     }),
     version: Number(head.version),
   };
@@ -279,7 +304,7 @@ export async function restoreVersion(catalogId: string, versionId: string, by: s
   const [categoryColumns, itemColumns, availability] = await Promise.all([
     db.execute("PRAGMA table_info(categories)"),
     db.execute("PRAGMA table_info(menu_items)"),
-    db.execute({ sql: "SELECT id, is_available, stock_qty FROM menu_items WHERE catalog_id = ?", args: [catalogId] }),
+    db.execute({ sql: "SELECT id, is_available, stock_qty, variant_stock FROM menu_items WHERE catalog_id = ?", args: [catalogId] }),
   ]);
   const keep = (columnsResult: ResultSet, source: Row) => {
     const allowed = new Set(columnsResult.rows.map((c) => String(c.name)));
@@ -294,7 +319,8 @@ export async function restoreVersion(catalogId: string, versionId: string, by: s
     ...snapshot.items.map((i) => {
       const id = String(i.id);
       const now = live.get(id);
-      const withAvailability = now ? { ...i, is_available: now.is_available, stock_qty: now.stock_qty ?? null } : i;
+      // Per-option counts follow the restored options (the total stays their sum)
+      const withAvailability = now ? withLiveStock(i, now as Row, true) : i;
       return insertRow("menu_items", keep(itemColumns, { ...withAvailability, catalog_id: catalogId }));
     }),
   ];

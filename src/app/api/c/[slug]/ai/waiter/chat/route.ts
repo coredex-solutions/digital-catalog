@@ -5,7 +5,9 @@ import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit/middleware";
 import { getAiWaiterCatalog } from "@/lib/catalog/ai-access";
 import { getPublicMenu } from "@/lib/catalog/publishing";
 import { readVariants } from "@/lib/catalog/dish-info";
-import { getModule } from "@/lib/modules/resolve";
+import { getModule, resolveAddons } from "@/lib/modules/resolve";
+import { isItemAvailable } from "@/lib/orders/context";
+import { readOptionStock } from "@/lib/catalog/option-stock";
 import { AI_MODELS } from "@/lib/ai/models";
 
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY;
@@ -107,13 +109,16 @@ export async function POST(
     ]);
 
     const knowledgeBase = knowledgeRes.rows.map(r => `Q: ${r.question}\nA: ${r.answer}`).join("\n\n");
-    // Sold-out items cannot be ordered, so the waiter never sees them. Dishes with options
-    // list them, so the waiter can mention the choice (the guest picks it on the dish).
+    // Sold-out items cannot be ordered, so the waiter never sees them (the same rule as the
+    // order: switched off, or no stock left when stock is tracked). Dishes with options list the
+    // ones that can be ordered, so the waiter can mention the choice (the guest picks it on the dish).
+    const trackStock = resolveAddons(getModule(catalog), catalog.addons).includes("stock");
     const menuItems = publicMenu.items
-      .filter((r) => Number(r.is_available ?? 1) === 1)
+      .filter((r) => isItemAvailable(r, trackStock))
       .slice(0, 100)
       .map((r) => {
-        const options = readVariants(r.variants);
+        const optionStock = trackStock ? readOptionStock(r.variant_stock) : null;
+        const options = readVariants(r.variants).filter((o) => !optionStock || (optionStock[o.id] ?? 0) > 0);
         const currency = String(r.currency || "USD");
         const optionText = options.length ? `; options: ${options.map((o) => `${o.name_en || o.name_ar} ${o.price} ${currency}`).join(", ")}` : "";
         return `- [ID: ${r.id}] ${r.name_en || r.name_ar} (${r.price} ${currency}${optionText})`;

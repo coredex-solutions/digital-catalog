@@ -17,6 +17,7 @@ import {
 import { PLAN_CONFIG } from "@/lib/plans";
 import { planReorder } from "@/lib/catalog/reorder";
 import { parseItemExtras } from "@/lib/catalog/item-extras";
+import { planItemStock } from "@/lib/catalog/option-stock";
 import { v4 as uuidv4 } from "uuid";
 
 // GET: List all items for this catalog
@@ -101,6 +102,22 @@ export async function POST(
     // Stock, SKU, old price and duration (shops and services)
     const extras = parseItemExtras(body);
     if (!extras.ok) return NextResponse.json({ error: extras.error }, { status: 400 });
+    // Stock counted per option: one count per option, sent with the options; the item's stock is their sum
+    let optionStock: { stock_qty: number | null; variant_stock: string | null } | null = null;
+    if (body.stock_by_option === true) {
+      const plan = planItemStock({
+        optionIds: variants.value.map((v) => v.id),
+        optionsChanged: true,
+        current: { stock_qty: null, variant_stock: null },
+        request: {
+          byOption: true,
+          optionCounts: Array.isArray(body.variants) ? body.variants.map((v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>).stock : undefined)) : [],
+          stockQty: null,
+        },
+      });
+      if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
+      optionStock = plan.write;
+    }
 
     // With options, the item's price is the cheapest option (for sorting and "from" prices)
     const lowest = lowestVariantPrice(variants.value);
@@ -190,8 +207,13 @@ export async function POST(
     }
     for (const [column, value] of Object.entries(extras.value)) {
       if (value === null || value === undefined) continue;
+      if (column === "stock_qty" && optionStock) continue;
       extraColumns.push(column);
       extraArgs.push(value);
+    }
+    if (optionStock) {
+      extraColumns.push("stock_qty", "variant_stock");
+      extraArgs.push(optionStock.stock_qty, optionStock.variant_stock);
     }
     const extraSql = extraColumns.map((c) => `, ${c}`).join("");
     const extraValues = extraColumns.map(() => ", ?").join("");

@@ -19,6 +19,7 @@ import { AiDescribeButton } from "./_components/AiDescribeButton";
 import { BulkBar } from "./_components/BulkBar";
 import { compressImage } from "@/utils/image-compression";
 import { toWesternDigits } from "@/lib/utils/digits";
+import { readOptionStock } from "@/lib/catalog/option-stock";
 import Image from "next/image";
 import Link from "next/link";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
@@ -77,6 +78,8 @@ interface Item {
   allergens?: AllergenCode[] | null;
   /** Shops and services (migration 20261105) */
   stock_qty?: number | null;
+  /** Stock per option, JSON { optionId: units } (migration 20261209); stock_qty is then the sum */
+  variant_stock?: string | null;
   sku?: string | null;
   compare_at_price?: number | null;
   duration_minutes?: number | null;
@@ -99,12 +102,20 @@ const FIRST_CATEGORY: Record<string, { name_en: string; name_ar: string }> = {
 const EMPTY_EXTRAS = { stock_qty: "", sku: "", compare_at_price: "", duration_minutes: "", unit_count: "", max_guests: "", weekend_price: "" };
 const asText = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
-/** An option row being edited (price kept as typed text) */
+/** An option row being edited (price and stock kept as typed text) */
 interface OptionDraft {
   id?: string;
   name_en: string;
   name_ar: string;
   price: string;
+  /** Units left, when stock is counted per option */
+  stock?: string;
+}
+
+/** The item's stock as the form loaded it: what is compared to decide if the owner changed it */
+interface StockSeen {
+  stock_qty: number | null;
+  variant_stock: string | null;
 }
 
 /** Text for the item editor, with the module's nouns (dish / item / product / service) */
@@ -189,6 +200,10 @@ function makeEn(n: ItemNouns["en"]) {
     noAllergens: "Customers will see: no listed allergens, as checked by you.",
     stock: "Stock",
     stockHint: "Units left. Leave empty to not track it; at 0 it shows as sold out.",
+    stockByOption: "Count stock for each option",
+    stockByOptionHint: `For sizes or colours that run out separately. A sold-out option can't be picked, and the ${n.one} sells out when all its options do.`,
+    stockTotal: (x: number) => `In stock in total: ${formatNumber(x, "en")}`,
+    optionsSoldOut: (x: number) => (x === 1 ? "1 option sold out" : `${formatNumber(x, "en")} options sold out`),
     sku: "SKU / code",
     skuHint: "For your own reference; customers don't see it.",
     compareAt: "Old price",
@@ -302,6 +317,10 @@ function makeAr(n: ItemNouns["ar"]): ReturnType<typeof makeEn> {
     noAllergens: "سيرى الزبائن: لا مسببات حساسية مذكورة، بحسب تحققك.",
     stock: "المخزون",
     stockHint: "الكمية المتبقية. اتركه فارغاً لعدم التتبع، وعند 0 يظهر كنافد.",
+    stockByOption: "احسب المخزون لكل خيار",
+    stockByOptionHint: `للمقاسات أو الألوان التي تنفد كلٌّ على حدة. لا يمكن اختيار خيار نافد، وينفد ${the} عندما تنفد كل خياراته.`,
+    stockTotal: (x) => `إجمالي المخزون: ${formatNumber(x, "ar")}`,
+    optionsSoldOut: (x) => (x === 1 ? "خيار واحد نافد" : x === 2 ? "خياران نافدان" : x <= 10 ? `${formatNumber(x, "ar")} خيارات نافدة` : `${formatNumber(x, "ar")} خياراً نافداً`),
     sku: "الرمز (SKU)",
     skuHint: "للاستخدام الداخلي، لا يراه الزبائن.",
     compareAt: "السعر القديم",
@@ -408,6 +427,9 @@ function ItemsPageContent() {
   });
   const [extras, setExtras] = useState(EMPTY_EXTRAS);
   const [options, setOptions] = useState<OptionDraft[]>([]);
+  // Stock counted per option (only with options), and the stock the form was opened with
+  const [stockByOption, setStockByOption] = useState(false);
+  const [stockSeen, setStockSeen] = useState<StockSeen | null>(null);
   const [dietary, setDietary] = useState<DietaryCode[]>([]);
   // Allergens are only saved once the owner confirms they checked them; otherwise unknown (null)
   const [allergensChecked, setAllergensChecked] = useState(false);
@@ -482,6 +504,8 @@ function ItemsPageContent() {
     });
     setExtras(EMPTY_EXTRAS);
     setOptions([]);
+    setStockByOption(false);
+    setStockSeen(null);
     setDietary([]);
     setAllergensChecked(false);
     setAllergens([]);
@@ -519,7 +543,18 @@ function ItemsPageContent() {
       max_guests: asText(item.max_guests),
       weekend_price: asText(item.weekend_price),
     });
-    setOptions((item.variants || []).map((v) => ({ id: v.id, name_en: v.name_en, name_ar: v.name_ar, price: String(v.price) })));
+    const optionStock = readOptionStock(item.variant_stock);
+    setOptions(
+      (item.variants || []).map((v) => ({
+        id: v.id,
+        name_en: v.name_en,
+        name_ar: v.name_ar,
+        price: String(v.price),
+        stock: optionStock ? String(optionStock[v.id] ?? 0) : "",
+      }))
+    );
+    setStockByOption(Boolean(optionStock) && (item.variants?.length ?? 0) > 0);
+    setStockSeen({ stock_qty: item.stock_qty ?? null, variant_stock: item.variant_stock ?? null });
     setDietary(item.dietary || []);
     setAllergensChecked(item.allergens != null);
     setAllergens(item.allergens || []);
@@ -569,6 +604,26 @@ function ItemsPageContent() {
       }
     }
 
+    // Stock is only sent when the owner changed it, with what the form showed (stock_seen): an
+    // order that comes in while the form is open is then never overwritten unseen
+    const countPerOption = showStock && stockByOption && hasOptions;
+    let stockChanged = !editingItem;
+    if (editingItem && showStock && stockSeen) {
+      const seenOptions = readOptionStock(stockSeen.variant_stock);
+      if (Boolean(seenOptions) !== countPerOption) stockChanged = true;
+      else if (seenOptions) {
+        const ids = options.map((o) => o.id);
+        stockChanged =
+          ids.length !== Object.keys(seenOptions).length ||
+          options.some((o) => !o.id || !(o.id in seenOptions) || String(seenOptions[o.id]) !== (o.stock ?? "").trim());
+      } else stockChanged = extras.stock_qty.trim() !== asText(stockSeen.stock_qty);
+    }
+    const stockFields = !showStock || !stockChanged
+      ? {}
+      : countPerOption
+        ? { stock_by_option: true, ...(editingItem && stockSeen ? { stock_seen: stockSeen } : {}) }
+        : { stock_by_option: false, stock_qty: extras.stock_qty, ...(editingItem && stockSeen ? { stock_seen: stockSeen } : {}) };
+
     const body = {
       ...formData,
       category_id: categoryId,
@@ -577,10 +632,16 @@ function ItemsPageContent() {
       // Never copy English over existing translations; the API falls back to English for empty fields
       name_ar: formData.name_ar,
       description_ar: formData.description_ar,
-      variants: options.map((o) => ({ id: o.id, name_en: o.name_en.trim(), name_ar: o.name_ar.trim(), price: o.price })),
+      variants: options.map((o) => ({
+        id: o.id,
+        name_en: o.name_en.trim(),
+        name_ar: o.name_ar.trim(),
+        price: o.price,
+        ...(countPerOption ? { stock: (o.stock ?? "").trim() === "" ? 0 : (o.stock ?? "").trim() } : {}),
+      })),
       // Fields the module doesn't use are left as they are
       ...(showDietary ? { dietary, allergens: allergensChecked ? allergens : null } : {}),
-      ...(showStock ? { stock_qty: extras.stock_qty } : {}),
+      ...stockFields,
       ...(module.itemFields.sku ? { sku: extras.sku } : {}),
       ...(module.itemFields.compareAtPrice ? { compare_at_price: extras.compare_at_price } : {}),
       ...(module.itemFields.duration ? { duration_minutes: extras.duration_minutes } : {}),
@@ -605,6 +666,20 @@ function ItemsPageContent() {
         fetchData();
       } else {
         const data = await res.json().catch(() => null);
+        // Stock changed while the form was open: show the new numbers, nothing was saved
+        if (data?.code === "stock_changed" && data.current) {
+          const fresh: StockSeen = { stock_qty: data.current.stock_qty ?? null, variant_stock: data.current.variant_stock ?? null };
+          const freshOptions = readOptionStock(fresh.variant_stock);
+          setStockSeen(fresh);
+          if (freshOptions) {
+            setStockByOption(true);
+            setOptions((prev) => prev.map((o) => (o.id ? { ...o, stock: String(freshOptions[o.id] ?? 0) } : o)));
+          } else {
+            setStockByOption(false);
+            setExtras((prev) => ({ ...prev, stock_qty: asText(fresh.stock_qty) }));
+          }
+          fetchData();
+        }
         setSaveError(data?.error || t.saveFailed);
       }
     } catch (error) {
@@ -1028,11 +1103,17 @@ function ItemsPageContent() {
                           {t.hidden}
                         </span>
                       )}
-                      {showStock && item.stock_qty != null && (
-                        <span className={`text-xs font-semibold ${item.stock_qty <= 0 ? "text-ui-warning" : "text-ui-muted"}`}>
-                          {item.stock_qty <= 0 ? t.outOfStock : t.stockLeft(item.stock_qty)}
-                        </span>
-                      )}
+                      {showStock && item.stock_qty != null && (() => {
+                        // Counted per option: the total, and how many options are sold out
+                        const perOption = readOptionStock(item.variant_stock);
+                        const goneOptions = perOption ? (item.variants ?? []).filter((v) => (perOption[v.id] ?? 0) <= 0).length : 0;
+                        return (
+                          <span className={`text-xs font-semibold ${item.stock_qty <= 0 ? "text-ui-warning" : "text-ui-muted"}`}>
+                            {item.stock_qty <= 0 ? t.outOfStock : t.stockLeft(item.stock_qty)}
+                            {item.stock_qty > 0 && goneOptions > 0 && <span className="text-ui-warning"> · {t.optionsSoldOut(goneOptions)}</span>}
+                          </span>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => toggleAvailability(item)}
@@ -1252,8 +1333,16 @@ function ItemsPageContent() {
                       {module.itemFields.compareAtPrice && (
                         <ExtraField id="item-compare" label={t.compareAt} hint={t.compareAtHint} value={extras.compare_at_price} step="0.01" onChange={(v) => setExtras((p) => ({ ...p, compare_at_price: v }))} />
                       )}
-                      {showStock && (
+                      {showStock && !(stockByOption && options.length > 0) && (
                         <ExtraField id="item-stock" label={t.stock} hint={t.stockHint} value={extras.stock_qty} step="1" onChange={(v) => setExtras((p) => ({ ...p, stock_qty: v }))} />
+                      )}
+                      {showStock && stockByOption && options.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-ui-muted mb-2">{t.stock}</p>
+                          <p className="min-h-[3.5rem] flex items-center px-6 rounded-control border border-ui-line bg-ui-subtle font-semibold tabular-nums" aria-live="polite">
+                            {t.stockTotal(options.reduce((sum, o) => sum + (Number.parseInt(o.stock ?? "", 10) || 0), 0))}
+                          </p>
+                        </div>
                       )}
                       {module.itemFields.duration && (
                         <ExtraField id="item-duration" label={t.duration} hint={t.durationHint} value={extras.duration_minutes} step="5" onChange={(v) => setExtras((p) => ({ ...p, duration_minutes: v }))} />
@@ -1293,27 +1382,60 @@ function ItemsPageContent() {
                   <fieldset className="space-y-3 rounded-panel border border-ui-line p-4">
                     <legend className="px-1 text-sm font-semibold">{t.options}</legend>
                     <p className="text-xs text-ui-muted">{t.optionsHint}</p>
+                    {showStock && options.length > 0 && (
+                      <label className="flex items-start gap-3 rounded-control bg-ui-subtle p-3">
+                        <input
+                          type="checkbox"
+                          checked={stockByOption}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            setStockByOption(on);
+                            // Starting per option: every option starts at 0, so nothing is sold blind
+                            if (on) setOptions((prev) => prev.map((o) => ({ ...o, stock: o.stock?.trim() ? o.stock : "0" })));
+                            // Back to one count: start from the options' total
+                            else setExtras((p) => ({ ...p, stock_qty: String(options.reduce((sum, o) => sum + (Number.parseInt(o.stock ?? "", 10) || 0), 0)) }));
+                          }}
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--ui-primary)]"
+                        />
+                        <span>
+                          <span className="block text-sm font-semibold text-ui-ink">{t.stockByOption}</span>
+                          <span className="block text-xs text-ui-muted">{t.stockByOptionHint}</span>
+                        </span>
+                      </label>
+                    )}
                     {options.map((option, index) => (
-                      <div key={option.id || `new-${index}`} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_6rem_auto] sm:items-end">
-                        <div>
-                          <label htmlFor={`option-${index}-en`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionEn(index + 1)}</label>
-                          <input id={`option-${index}-en`} type="text" dir="ltr" maxLength={60} value={option.name_en} placeholder="Large" onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name_en: e.target.value } : o)))} className="min-h-11 w-full rounded-control border border-ui-input bg-ui-bg px-3" />
+                      // One block per option: names on the first row; price, stock and Remove on the second
+                      <div key={option.id || `new-${index}`} className="space-y-2 rounded-control border border-ui-line p-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="min-w-0">
+                            <label htmlFor={`option-${index}-en`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionEn(index + 1)}</label>
+                            <input id={`option-${index}-en`} type="text" dir="ltr" maxLength={60} value={option.name_en} placeholder="Large" onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name_en: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
+                          </div>
+                          <div className="min-w-0">
+                            <label htmlFor={`option-${index}-ar`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionAr(index + 1)}</label>
+                            <input id={`option-${index}-ar`} type="text" dir="rtl" maxLength={60} value={option.name_ar} placeholder="كبير" onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name_ar: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
+                          </div>
                         </div>
-                        <div>
-                          <label htmlFor={`option-${index}-ar`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionAr(index + 1)}</label>
-                          <input id={`option-${index}-ar`} type="text" dir="rtl" maxLength={60} value={option.name_ar} placeholder="كبير" onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name_ar: e.target.value } : o)))} className="min-h-11 w-full rounded-control border border-ui-input bg-ui-bg px-3" />
+                        <div className={`grid items-end gap-2 ${showStock && stockByOption ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]"}`}>
+                          <div className="min-w-0">
+                            <label htmlFor={`option-${index}-price`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.price}</label>
+                            <input id={`option-${index}-price`} type="number" dir="ltr" min={0} step="0.01" inputMode="decimal" value={option.price} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, price: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
+                          </div>
+                          {showStock && stockByOption && (
+                            <div className="min-w-0">
+                              <label htmlFor={`option-${index}-stock`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.stock}</label>
+                              {/* Text, not number: Arabic keyboards type ٣, which number fields drop */}
+                              <input id={`option-${index}-stock`} type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={option.stock ?? ""} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, stock: toWesternDigits(e.target.value).replace(/[^\d]/g, "").slice(0, 7) } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3 tabular-nums" />
+                            </div>
+                          )}
+                          <button type="button" onClick={() => setOptions((prev) => prev.filter((_, i) => i !== index))} aria-label={t.removeOption(index + 1)} className="flex min-h-11 items-center justify-center rounded-control border border-ui-input px-3 text-sm font-semibold text-ui-danger hover:bg-ui-subtle">
+                            {t.remove}
+                          </button>
                         </div>
-                        <div>
-                          <label htmlFor={`option-${index}-price`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.price}</label>
-                          <input id={`option-${index}-price`} type="number" dir="ltr" min={0} step="0.01" inputMode="decimal" value={option.price} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, price: e.target.value } : o)))} className="min-h-11 w-full rounded-control border border-ui-input bg-ui-bg px-3" />
-                        </div>
-                        <button type="button" onClick={() => setOptions((prev) => prev.filter((_, i) => i !== index))} aria-label={t.removeOption(index + 1)} className="flex min-h-11 items-center justify-center rounded-control border border-ui-input px-3 text-sm font-semibold text-ui-danger hover:bg-ui-subtle">
-                          {t.remove}
-                        </button>
                       </div>
                     ))}
                     {options.length < 20 && (
-                      <button type="button" onClick={() => setOptions((prev) => [...prev, { name_en: "", name_ar: "", price: "" }])} className="min-h-11 rounded-control border border-dashed border-ui-input px-4 text-sm font-semibold text-ui-primary hover:bg-ui-subtle">
+                      <button type="button" onClick={() => setOptions((prev) => [...prev, { name_en: "", name_ar: "", price: "", stock: stockByOption ? "0" : "" }])} className="min-h-11 rounded-control border border-dashed border-ui-input px-4 text-sm font-semibold text-ui-primary hover:bg-ui-subtle">
                         {t.addOption}
                       </button>
                     )}

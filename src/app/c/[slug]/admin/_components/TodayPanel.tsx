@@ -357,8 +357,11 @@ export function TodayPanel({ state }: { state: ReturnType<typeof useToday> }) {
                 {day.soldOut > 0 && <p className="mb-2 text-xs font-semibold text-ui-danger">{f.plural(day.soldOut, t.soldOutCount)}</p>}
                 <ul className="space-y-1.5">
                   {day.lowStock.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate text-ui-ink">{pickName(item, lang)}</span>
+                    <li key={item.key} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="truncate text-ui-ink">
+                        {pickName(item, lang)}
+                        {(item.option_en || item.option_ar) && <span className="text-ui-muted"> · {(lang === "ar" ? item.option_ar || item.option_en : item.option_en || item.option_ar)}</span>}
+                      </span>
                       <span className={clsx("shrink-0 text-xs font-semibold tabular-nums", item.stock_qty <= 0 ? "text-ui-danger" : "text-ui-muted")}>
                         {item.stock_qty <= 0 ? t.soldOut : t.left(f.number(item.stock_qty))}
                       </span>

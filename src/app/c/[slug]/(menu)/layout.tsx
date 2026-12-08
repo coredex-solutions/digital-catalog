@@ -9,6 +9,7 @@ import { getSiteUrl } from '@/lib/utils/base-url';
 import { catalogJsonLd, menuAlternates } from '../_lib/seo';
 import { getDictionary, localized } from '../_lib/i18n';
 import { readDishInfo } from '@/lib/catalog/dish-info';
+import { readOptionStock } from '@/lib/catalog/option-stock';
 import { getModule, moduleInfo } from '@/lib/modules/resolve';
 import { isItemAvailable } from '@/lib/orders/context';
 import { hasUsableCoupons } from '@/lib/orders/coupons-store';
@@ -217,6 +218,8 @@ export default async function CatalogLayout({
       ...readDishInfo(row),
       // Units left, only shown when few are left and stock is tracked
       stock_qty: stock,
+      // Units left per option, when stock is counted per option (sold-out options can't be picked)
+      option_stock: trackStock ? readOptionStock(row.variant_stock) : null,
       compare_at_price: row.compare_at_price != null && Number(row.compare_at_price) > Number(i.price) ? Number(row.compare_at_price) : null,
       duration_minutes: row.duration_minutes != null && Number(row.duration_minutes) > 0 ? Number(row.duration_minutes) : null,
       // Stays only: how many of this room (at least 1), guests it sleeps, and the Friday/Saturday price
