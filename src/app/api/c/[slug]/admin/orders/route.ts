@@ -41,7 +41,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const lang = search.get("lang") === "ar" ? "ar" : "en";
     const settings = (await getCatalogSettings(catalog.id)) as unknown as Record<string, unknown> | null;
     const rows = await ordersMatching(catalog.id, findFilter(find, { kind, unpaid }));
-    const csv = salesCsv(rows, null, lang, csvLabels(lang, getModule(catalog).id), parseInvoiceConfig(settings?.invoice_config).prefix);
+    const def = getModule(catalog);
+    const csv = salesCsv(rows, null, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost);
     const days = find.from || find.to ? `-${find.from ?? "start"}-to-${find.to ?? "today"}` : "";
     return new NextResponse(csv, {
       headers: {

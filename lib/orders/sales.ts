@@ -1,6 +1,11 @@
-// Sales report for the dashboard: money, orders, best sellers and when and how customers buy,
-// worked out from the saved orders (nothing is stored separately). Days and hours are Beirut
+// Sales report for the dashboard: money, profit, orders, best sellers and when and how customers
+// buy, worked out from the saved orders (nothing is stored separately). Days and hours are Beirut
 // time; amounts are in dollars, using each order's own exchange rate at the time it was placed.
+//
+// Profit is gross profit on items: what customers paid for them after coupon discounts (shared
+// out by each line's value), minus what they cost the business as kept on the order when it was
+// placed (lib/catalog/costs.ts). Delivery fees aren't item sales. Lines without a cost are left
+// out of profit, and the report says how much of item sales the profit covers.
 
 import { getDb } from "../db/client";
 import { formatTotal, getPriceConfig, type PriceConfig } from "../catalog/price";
@@ -9,6 +14,7 @@ import { feeLine } from "./delivery";
 import { phoneKey } from "./customers";
 import { invoiceLabel } from "./invoice";
 import { totalInUsd, type OrderLineSnapshot } from "./validate";
+import { readLineCosts, type LineCost } from "../catalog/costs";
 
 /** Longest range one report covers */
 export const MAX_REPORT_DAYS = 366;
@@ -27,6 +33,8 @@ export interface SalesRow {
   customer_name: string;
   customer_phone: string;
   lines: OrderLineSnapshot[];
+  /** Each line's unit cost when the order was placed (null = unknown); null for no costs at all */
+  line_costs?: (LineCost | null)[] | null;
   price_config: PriceConfig | null;
   total_usd: number | null;
   delivery_fee: number | null;
@@ -58,6 +66,12 @@ export interface SalesTotals {
   /** Orders marked paid, and their amount */
   paid: number;
   paidSales: number;
+  /** Item sales after discounts (no delivery) */
+  itemSales: number;
+  /** The part of itemSales from lines with a cost, what those lines cost, and the difference */
+  costedSales: number;
+  cost: number;
+  profit: number;
 }
 
 export interface Breakdown {
@@ -73,6 +87,9 @@ export interface ProductSales {
   quantity: number;
   /** Before discounts and delivery */
   sales: number;
+  /** Profit on its sales that have a cost (after discounts), and as a share of them; null = no cost */
+  profit: number | null;
+  margin: number | null;
 }
 
 export interface SalesReport {
@@ -156,6 +173,10 @@ const emptyTotals = (): SalesTotals => ({
   delivery: 0,
   paid: 0,
   paidSales: 0,
+  itemSales: 0,
+  costedSales: 0,
+  cost: 0,
+  profit: 0,
 });
 
 const configOf = (row: SalesRow): PriceConfig => row.price_config ?? getPriceConfig(null);
@@ -165,6 +186,26 @@ function orderUsd(row: SalesRow): number | null {
   if (row.total_usd != null) return row.total_usd;
   if (row.lines.length === 0) return 0;
   return totalInUsd([...row.lines, ...feeLine(row.delivery_fee, row.delivery_currency), ...discountLine(row.discount, row.discount_currency)], configOf(row));
+}
+
+/**
+ * Each line of an order in dollars: what was paid for it after its share of the coupon discount
+ * (null when it can't be put in dollars), and what it cost (null when unknown). Pure, for tests.
+ */
+export function lineProfits(row: SalesRow): { net: number | null; cost: number | null }[] {
+  const config = configOf(row);
+  const gross = row.lines.map((line) => totalInUsd([line], config));
+  const subtotal = gross.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const discount = totalInUsd(discountLine(row.discount, row.discount_currency).map((line) => ({ ...line, price: -line.price })), config) ?? 0;
+  // A coupon comes off the items, so each line keeps the same share of what it was worth
+  const kept = subtotal > 0 ? Math.max(0, 1 - discount / subtotal) : 1;
+  return row.lines.map((line, index) => {
+    const value = gross[index];
+    const net = value == null ? null : value * kept;
+    const unit = row.line_costs?.[index];
+    const cost = net == null || !unit ? null : totalInUsd([{ price: unit.cost, currency: unit.currency, quantity: line.quantity }], config);
+    return { net, cost };
+  });
 }
 
 function totalsOf(rows: SalesRow[], firstOrderAt: Map<string, string>, from: string): SalesTotals {
@@ -186,6 +227,13 @@ function totalsOf(rows: SalesRow[], firstOrderAt: Map<string, string>, from: str
       if (row.paid_at) totals.paidSales += usd;
     }
     if (row.paid_at) totals.paid += 1;
+    for (const { net, cost } of lineProfits(row)) {
+      if (net == null) continue;
+      totals.itemSales += net;
+      if (cost == null) continue;
+      totals.costedSales += net;
+      totals.cost += cost;
+    }
     const config = configOf(row);
     totals.discounts += totalInUsd(discountLine(row.discount, row.discount_currency).map((line) => ({ ...line, price: -line.price })), config) ?? 0;
     totals.delivery += totalInUsd(feeLine(row.delivery_fee, row.delivery_currency), config) ?? 0;
@@ -198,7 +246,10 @@ function totalsOf(rows: SalesRow[], firstOrderAt: Map<string, string>, from: str
   }
   totals.customers = customers.size;
   totals.average = converted > 0 ? round(totals.sales / converted) : 0;
-  for (const field of ["sales", "cancelledSales", "discounts", "delivery", "paidSales"] as const) totals[field] = round(totals[field]);
+  totals.profit = totals.costedSales - totals.cost;
+  for (const field of ["sales", "cancelledSales", "discounts", "delivery", "paidSales", "itemSales", "costedSales", "cost", "profit"] as const) {
+    totals[field] = round(totals[field]);
+  }
   return totals;
 }
 
@@ -253,7 +304,7 @@ export function buildSalesReport(
     if (!series.has(key)) series.set(key, { date: key, sales: 0, orders: 0 });
   }
 
-  const products = new Map<string, ProductSales>();
+  const products = new Map<string, ProductSales & { costedSales: number; cost: number }>();
   const payments = new Map<string, Breakdown>();
   const types = new Map<string, Breakdown>();
   const areas = new Map<string, Breakdown>();
@@ -285,15 +336,22 @@ export function buildSalesReport(
       entry.discount += totalInUsd(discountLine(row.discount, row.discount_currency).map((line) => ({ ...line, price: -line.price })), configOf(row)) ?? 0;
       coupons.set(code, entry);
     }
-    for (const line of row.lines) {
+    const profits = lineProfits(row);
+    row.lines.forEach((line, index) => {
       // Each product once, whatever size or option was chosen; the latest name wins
-      const entry = products.get(line.item_id) ?? { id: line.item_id, name_en: line.name_en, name_ar: line.name_ar, quantity: 0, sales: 0 };
+      const entry = products.get(line.item_id) ?? { id: line.item_id, name_en: line.name_en, name_ar: line.name_ar, quantity: 0, sales: 0, profit: null, margin: null, costedSales: 0, cost: 0 };
       entry.name_en = line.name_en || entry.name_en;
       entry.name_ar = line.name_ar || entry.name_ar;
       entry.quantity += line.quantity;
       entry.sales += totalInUsd([line], configOf(row)) ?? 0;
+      const { net, cost } = profits[index];
+      if (net != null && cost != null) {
+        entry.costedSales += net;
+        entry.cost += cost;
+        entry.profit = (entry.profit ?? 0) + net - cost;
+      }
       products.set(line.item_id, entry);
-    }
+    });
   }
 
   return {
@@ -304,7 +362,12 @@ export function buildSalesReport(
     previous: totalsOf(previous, firstOrderAt, prevFrom),
     series: [...series.values()].map((point) => ({ ...point, sales: round(point.sales) })),
     products: [...products.values()]
-      .map((product) => ({ ...product, sales: round(product.sales) }))
+      .map(({ costedSales, cost, ...product }) => ({
+        ...product,
+        sales: round(product.sales),
+        profit: product.profit == null ? null : round(costedSales - cost),
+        margin: product.profit == null || costedSales <= 0 ? null : round(((costedSales - cost) / costedSales) * 100),
+      }))
       .sort((a, b) => b.sales - a.sales || b.quantity - a.quantity)
       .slice(0, 10),
     payments: sorted(payments),
@@ -340,6 +403,7 @@ function toRow(row: Record<string, unknown>): SalesRow {
     customer_name: String(row.customer_name ?? ""),
     customer_phone: String(row.customer_phone ?? ""),
     lines: parseJson<OrderLineSnapshot[]>(row.lines, []),
+    line_costs: readLineCosts(row.line_costs),
     price_config: parseJson<PriceConfig | null>(row.price_config, null),
     total_usd: num(row.total_usd),
     delivery_fee: num(row.delivery_fee),
@@ -353,7 +417,7 @@ function toRow(row: Record<string, unknown>): SalesRow {
   };
 }
 
-const COLUMNS = `number, kind, status, order_type, area, payment_method, customer_name, customer_phone, lines, price_config,
+const COLUMNS = `number, kind, status, order_type, area, payment_method, customer_name, customer_phone, lines, line_costs, price_config,
   total_usd, delivery_fee, delivery_currency, discount, discount_currency, coupon_code, paid_at, invoice_number, created_at`;
 
 /** Orders placed between two Beirut days (both included), with a day's margin for the time zone */
@@ -398,12 +462,14 @@ export function reportDisplay(price: PriceConfig): { currency: "USD" | "LBP"; ra
 const CSV_COPY = {
   en: {
     header: ["Date", "Time", "Order", "Invoice", "Status", "Type", "Customer", "Phone", "Area", "Payment", "Paid", "Items", "Coupon", "Total", "Total (USD)"],
+    profit: ["Cost of items (USD)", "Profit on items (USD)"],
     status: { new: "New", confirmed: "Confirmed", ready: "Ready", completed: "Done", cancelled: "Cancelled" } as Record<string, string>,
     yes: "Yes",
     no: "No",
   },
   ar: {
     header: ["التاريخ", "الوقت", "الطلب", "الفاتورة", "الحالة", "النوع", "الزبون", "الهاتف", "المنطقة", "الدفع", "مدفوع", "الأصناف", "القسيمة", "المجموع", "المجموع (دولار)"],
+    profit: ["تكلفة الأصناف (دولار)", "الربح على الأصناف (دولار)"],
     status: { new: "جديد", confirmed: "مؤكد", ready: "جاهز", completed: "منتهٍ", cancelled: "ملغى" } as Record<string, string>,
     yes: "نعم",
     no: "لا",
@@ -418,13 +484,37 @@ export function csvCell(value: string | number | null | undefined): string {
 }
 
 /**
+ * An order's cost of items and profit on them in dollars, only when every line has a cost (a
+ * partial figure would read as the whole); cancelled orders made none.
+ */
+function orderProfit(row: SalesRow): { cost: number; profit: number } | null {
+  if (row.status === "cancelled" || row.lines.length === 0) return null;
+  let cost = 0;
+  let net = 0;
+  for (const line of lineProfits(row)) {
+    if (line.net == null || line.cost == null) return null;
+    cost += line.cost;
+    net += line.net;
+  }
+  return { cost: round(cost), profit: round(net - cost) };
+}
+
+/**
  * Every order of the range (or every row given, when range is null), one per line, for the
  * accountant: a CSV that Excel opens with Arabic intact (byte-order mark). `labels` names order
- * types and payment methods in the owner's language.
+ * types and payment methods in the owner's language. `withProfit` (businesses that sell goods)
+ * adds each order's cost of items and profit on them.
  */
-export function salesCsv(rows: SalesRow[], range: { from: string; to: string } | null, lang: "en" | "ar", labels: Record<string, string>, invoicePrefix: string): string {
+export function salesCsv(
+  rows: SalesRow[],
+  range: { from: string; to: string } | null,
+  lang: "en" | "ar",
+  labels: Record<string, string>,
+  invoicePrefix: string,
+  withProfit = false
+): string {
   const copy = CSV_COPY[lang];
-  const lines = [copy.header.map(csvCell).join(",")];
+  const lines = [[...copy.header, ...(withProfit ? copy.profit : [])].map(csvCell).join(",")];
   for (const row of rows) {
     if (row.kind === "booking" && row.lines.length === 0) continue;
     const moment = beirutMoment(row.created_at);
@@ -439,6 +529,7 @@ export function salesCsv(rows: SalesRow[], range: { from: string; to: string } |
       })
       .join("; ");
     const usd = orderUsd(row);
+    const profit = withProfit ? orderProfit(row) : null;
     lines.push(
       [
         moment.day,
@@ -456,6 +547,7 @@ export function salesCsv(rows: SalesRow[], range: { from: string; to: string } |
         row.coupon_code ?? "",
         all.length > 0 ? formatTotal(all, config, lang).primary : "",
         usd ?? "",
+        ...(withProfit ? [profit?.cost ?? "", profit?.profit ?? ""] : []),
       ]
         .map(csvCell)
         .join(",")
@@ -473,6 +565,6 @@ export async function ordersMatching(catalogId: string, filter: { sql: string; a
   return result.rows.map((row) => toRow(Object.fromEntries(result.columns.map((column) => [column, row[column]]))));
 }
 
-export async function loadSalesCsv(catalogId: string, range: { from: string; to: string }, lang: "en" | "ar", labels: Record<string, string>, invoicePrefix: string) {
-  return salesCsv(await ordersBetween(catalogId, range.from, range.to), range, lang, labels, invoicePrefix);
+export async function loadSalesCsv(catalogId: string, range: { from: string; to: string }, lang: "en" | "ar", labels: Record<string, string>, invoicePrefix: string, withProfit = false) {
+  return salesCsv(await ordersBetween(catalogId, range.from, range.to), range, lang, labels, invoicePrefix, withProfit);
 }

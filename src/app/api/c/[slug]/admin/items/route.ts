@@ -18,6 +18,9 @@ import { PLAN_CONFIG } from "@/lib/plans";
 import { planReorder } from "@/lib/catalog/reorder";
 import { parseItemExtras } from "@/lib/catalog/item-extras";
 import { planItemStock } from "@/lib/catalog/option-stock";
+import { planCosts, readOptionCosts } from "@/lib/catalog/costs";
+import { saveCostStatement } from "@/lib/catalog/costs-store";
+import { getModule } from "@/lib/modules/resolve";
 import { v4 as uuidv4 } from "uuid";
 
 // GET: List all items for this catalog
@@ -40,9 +43,11 @@ export async function GET(
   const db = getDb();
 
   let sql = `
-    SELECT m.*, COALESCE(NULLIF(c.name_en, ''), c.name_ar) as category_name
+    SELECT m.*, COALESCE(NULLIF(c.name_en, ''), c.name_ar) as category_name,
+      ic.cost AS cost, ic.currency AS cost_currency, ic.option_costs AS option_costs
     FROM menu_items m
     LEFT JOIN categories c ON c.id = m.category_id
+    LEFT JOIN item_costs ic ON ic.item_id = m.id AND ic.catalog_id = m.catalog_id
     WHERE m.catalog_id = ?
   `;
   const args: InValue[] = [catalog.id];
@@ -57,8 +62,8 @@ export async function GET(
 
   const result = await db.execute({ sql, args });
 
-  // Options, dietary tags and allergens are stored as JSON text; send them parsed
-  const items = result.rows.map((row) => ({ ...row, ...readDishInfo(row) }));
+  // Options, dietary tags, allergens and option costs are stored as JSON text; send them parsed
+  const items = result.rows.map((row) => ({ ...row, ...readDishInfo(row), option_costs: readOptionCosts(row.option_costs) }));
 
   return NextResponse.json({ items });
 }
@@ -117,6 +122,17 @@ export async function POST(
       });
       if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
       optionStock = plan.write;
+    }
+
+    // What it costs the business (goods only): one cost, or one per option, sent with the options
+    let costs: { cost: number | null; option_costs: Record<string, number> | null } | null = null;
+    if (body.cost !== undefined && getModule(catalog).itemFields.cost) {
+      const plan = planCosts(
+        { cost: body.cost, optionCosts: Array.isArray(body.variants) ? body.variants.map((v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>).cost : undefined)) : [] },
+        variants.value.map((v) => v.id)
+      );
+      if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
+      if (plan.value.cost !== null || plan.value.option_costs !== null) costs = plan.value;
     }
 
     // With options, the item's price is the cheapest option (for sorting and "from" prices)
@@ -218,7 +234,7 @@ export async function POST(
     const extraSql = extraColumns.map((c) => `, ${c}`).join("");
     const extraValues = extraColumns.map(() => ", ?").join("");
 
-    await db.execute({
+    const insertItem = {
       sql: `
         INSERT INTO menu_items (
           id, catalog_id, category_id, name_ar, name_en, name_fr,
@@ -243,7 +259,10 @@ export async function POST(
         is_featured ? 1 : 0,
         ...extraArgs,
       ],
-    });
+    };
+    // The item and its costs together
+    if (costs) await db.batch([insertItem, saveCostStatement(catalog.id, id, parsedCurrency, costs)], "write");
+    else await db.execute(insertItem);
 
     return NextResponse.json(
       {

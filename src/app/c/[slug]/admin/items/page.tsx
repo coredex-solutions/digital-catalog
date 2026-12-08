@@ -20,6 +20,8 @@ import { BulkBar } from "./_components/BulkBar";
 import { compressImage } from "@/utils/image-compression";
 import { toWesternDigits } from "@/lib/utils/digits";
 import { readOptionStock } from "@/lib/catalog/option-stock";
+import { parseCost, profitOf } from "@/lib/catalog/costs";
+import { formatMoney } from "@/lib/catalog/price";
 import Image from "next/image";
 import Link from "next/link";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
@@ -28,7 +30,7 @@ import {
   CatalogAdminContent,
 } from "../_components/CatalogAdminSidebar";
 import { adminNavLabels } from "../_components/adminNav";
-import { formatNumber, pickName, plural, useAdminLang, useCopy, useFormat } from "../_lib/i18n";
+import { formatNumber, ltr, pickName, plural, useAdminLang, useCopy, useFormat } from "../_lib/i18n";
 import {
   Plus,
   FileUp,
@@ -82,6 +84,9 @@ interface Item {
   variant_stock?: string | null;
   sku?: string | null;
   compare_at_price?: number | null;
+  /** What it costs the business (item_costs, migration 20261210; restaurants, cafés and shops) */
+  cost?: number | null;
+  option_costs?: Record<string, number> | null;
   duration_minutes?: number | null;
   /** Stays (migration 20261109) */
   unit_count?: number | null;
@@ -99,7 +104,7 @@ const FIRST_CATEGORY: Record<string, { name_en: string; name_ar: string }> = {
   stays: { name_en: "Rooms", name_ar: "الغرف" },
 };
 
-const EMPTY_EXTRAS = { stock_qty: "", sku: "", compare_at_price: "", duration_minutes: "", unit_count: "", max_guests: "", weekend_price: "" };
+const EMPTY_EXTRAS = { stock_qty: "", sku: "", compare_at_price: "", cost: "", duration_minutes: "", unit_count: "", max_guests: "", weekend_price: "" };
 const asText = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 
 /** An option row being edited (price and stock kept as typed text) */
@@ -110,6 +115,8 @@ interface OptionDraft {
   price: string;
   /** Units left, when stock is counted per option */
   stock?: string;
+  /** What the option costs the business */
+  cost?: string;
 }
 
 /** The item's stock as the form loaded it: what is compared to decide if the owner changed it */
@@ -208,6 +215,12 @@ function makeEn(n: ItemNouns["en"]) {
     skuHint: "For your own reference; customers don't see it.",
     compareAt: "Old price",
     compareAtHint: "Shown crossed out next to the price, for a sale. Must be higher than the price.",
+    cost: "Cost (only you see it)",
+    costHint: `What one ${n.one} costs you, for your profit on the Sales page. Customers never see it.`,
+    optionCost: "Cost",
+    optionCostHint: "Each option's cost (only you see it) gives your profit on the Sales page.",
+    profitLine: (profit: string, margin: string | null) => (margin === null ? `Profit ${profit}` : `Profit ${profit} · ${margin}% margin`),
+    lossLine: (loss: string) => `You lose ${loss} on each one sold`,
     duration: "Duration (minutes)",
     durationHint: "How long it takes. Customers see it next to the price.",
     pricePerNight: "Price per night",
@@ -325,6 +338,12 @@ function makeAr(n: ItemNouns["ar"]): ReturnType<typeof makeEn> {
     skuHint: "للاستخدام الداخلي، لا يراه الزبائن.",
     compareAt: "السعر القديم",
     compareAtHint: "يظهر مشطوباً بجانب السعر، للتخفيضات. يجب أن يكون أعلى من السعر.",
+    cost: "التكلفة (تظهر لك فقط)",
+    costHint: `ما ${n.feminine ? "تكلّفك" : "يكلّفك"} ${the} ${n.feminine ? "الواحدة" : "الواحد"}، لحساب ربحك في صفحة المبيعات. لا يراها الزبائن أبداً.`,
+    optionCost: "التكلفة",
+    optionCostHint: "تكلفة كل خيار (تظهر لك فقط) تحسب ربحك في صفحة المبيعات.",
+    profitLine: (profit, margin) => (margin === null ? `الربح ${ltr(profit)}` : `الربح ${ltr(profit)} · هامش ${ltr(`${margin}%`)}`),
+    lossLine: (loss) => `تخسر ${ltr(loss)} على كل واحد يُباع`,
     duration: "المدة (بالدقائق)",
     durationHint: "كم تستغرق. يراها الزبائن بجانب السعر.",
     pricePerNight: "سعر الليلة",
@@ -343,6 +362,27 @@ function makeAr(n: ItemNouns["ar"]): ReturnType<typeof makeEn> {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Money typed in a field: Western digits and one dot */
+const moneyText = (value: string) => toWesternDigits(value).replace(/[^\d.]/g, "");
+
+/** "Profit $6.00 · 60% margin" for a price and cost as typed, in the item's currency; null until both are set */
+function profitText(t: ReturnType<typeof makeEn>, lang: "en" | "ar", price: string, cost: string, currency: string): { text: string; loss: boolean } | null {
+  const amount = parseCost(price);
+  const spent = parseCost(cost);
+  if (amount == null || spent == null) return null;
+  const { profit, margin } = profitOf(amount, spent);
+  if (profit < 0) return { text: t.lossLine(formatMoney(-profit, currency, lang)), loss: true };
+  return { text: t.profitLine(formatMoney(profit, currency, lang), margin === null ? null : formatNumber(Math.round(margin), lang)), loss: false };
+}
+
+function ProfitLine({ result, id }: { result: { text: string; loss: boolean } | null; id?: string }) {
+  return (
+    <p id={id} className={`mt-1 min-h-4 text-xs font-semibold ${result?.loss ? "text-ui-danger" : "text-ui-success"}`} aria-live="polite">
+      {result?.text ?? ""}
+    </p>
+  );
+}
 
 /** A number (or text) field for stock, old price, duration or SKU */
 function ExtraField({ id, label, hint, value, onChange, step, text }: { id: string; label: string; hint: string; value: string; onChange: (value: string) => void; step?: string; text?: boolean }) {
@@ -538,6 +578,7 @@ function ItemsPageContent() {
       stock_qty: asText(item.stock_qty),
       sku: asText(item.sku),
       compare_at_price: asText(item.compare_at_price),
+      cost: asText(item.cost),
       duration_minutes: asText(item.duration_minutes),
       unit_count: asText(item.unit_count),
       max_guests: asText(item.max_guests),
@@ -551,6 +592,7 @@ function ItemsPageContent() {
         name_ar: v.name_ar,
         price: String(v.price),
         stock: optionStock ? String(optionStock[v.id] ?? 0) : "",
+        cost: asText(item.option_costs?.[v.id]),
       }))
     );
     setStockByOption(Boolean(optionStock) && (item.variants?.length ?? 0) > 0);
@@ -638,7 +680,10 @@ function ItemsPageContent() {
         name_ar: o.name_ar.trim(),
         price: o.price,
         ...(countPerOption ? { stock: (o.stock ?? "").trim() === "" ? 0 : (o.stock ?? "").trim() } : {}),
+        ...(module.itemFields.cost ? { cost: (o.cost ?? "").trim() } : {}),
       })),
+      // Cost sits next to every price: the item's own, or each option's (sent with the options)
+      ...(module.itemFields.cost ? { cost: hasOptions ? "" : extras.cost.trim() } : {}),
       // Fields the module doesn't use are left as they are
       ...(showDietary ? { dietary, allergens: allergensChecked ? allergens : null } : {}),
       ...stockFields,
@@ -1320,6 +1365,15 @@ function ItemsPageContent() {
                     </div>
                   </div>
 
+                  {module.itemFields.cost && options.length === 0 && (
+                    <div>
+                      <label htmlFor="item-cost" className="text-xs font-semibold text-ui-muted block mb-2">{t.cost}</label>
+                      <input id="item-cost" type="text" inputMode="decimal" autoComplete="off" dir="ltr" value={extras.cost} onChange={(e) => setExtras((p) => ({ ...p, cost: moneyText(e.target.value) }))} aria-describedby="item-cost-profit item-cost-hint" className="w-full px-6 py-4 bg-ui-bg border border-ui-input rounded-control text-ui-ink font-semibold focus:outline-none focus:border-ui-primary sm:max-w-[calc(50%-0.5rem)]" placeholder="0.00" />
+                      <ProfitLine id="item-cost-profit" result={profitText(t, lang, formData.price, extras.cost, formData.currency)} />
+                      <p id="item-cost-hint" className="text-xs text-ui-muted">{t.costHint}</p>
+                    </div>
+                  )}
+
                   {module.itemFields.stay && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <ExtraField id="item-weekend" label={t.weekendPrice} hint={t.weekendPriceHint} value={extras.weekend_price} step="0.01" onChange={(v) => setExtras((p) => ({ ...p, weekend_price: v }))} />
@@ -1382,6 +1436,7 @@ function ItemsPageContent() {
                   <fieldset className="space-y-3 rounded-panel border border-ui-line p-4">
                     <legend className="px-1 text-sm font-semibold">{t.options}</legend>
                     <p className="text-xs text-ui-muted">{t.optionsHint}</p>
+                    {module.itemFields.cost && options.length > 0 && <p className="text-xs text-ui-muted">{t.optionCostHint}</p>}
                     {showStock && options.length > 0 && (
                       <label className="flex items-start gap-3 rounded-control bg-ui-subtle p-3">
                         <input
@@ -1416,11 +1471,25 @@ function ItemsPageContent() {
                             <input id={`option-${index}-ar`} type="text" dir="rtl" maxLength={60} value={option.name_ar} placeholder="كبير" onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name_ar: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
                           </div>
                         </div>
-                        <div className={`grid items-end gap-2 ${showStock && stockByOption ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]"}`}>
+                        <div
+                          className={`grid items-end gap-2 ${
+                            showStock && stockByOption && module.itemFields.cost
+                              ? "grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                              : (showStock && stockByOption) || module.itemFields.cost
+                                ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                                : "grid-cols-[minmax(0,1fr)_auto]"
+                          }`}
+                        >
                           <div className="min-w-0">
                             <label htmlFor={`option-${index}-price`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.price}</label>
                             <input id={`option-${index}-price`} type="number" dir="ltr" min={0} step="0.01" inputMode="decimal" value={option.price} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, price: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
                           </div>
+                          {module.itemFields.cost && (
+                            <div className="min-w-0">
+                              <label htmlFor={`option-${index}-cost`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionCost}</label>
+                              <input id={`option-${index}-cost`} type="text" dir="ltr" inputMode="decimal" autoComplete="off" value={option.cost ?? ""} aria-describedby={`option-${index}-profit`} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, cost: moneyText(e.target.value) } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
+                            </div>
+                          )}
                           {showStock && stockByOption && (
                             <div className="min-w-0">
                               <label htmlFor={`option-${index}-stock`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.stock}</label>
@@ -1432,6 +1501,7 @@ function ItemsPageContent() {
                             {t.remove}
                           </button>
                         </div>
+                        {module.itemFields.cost && <ProfitLine id={`option-${index}-profit`} result={profitText(t, lang, option.price, option.cost ?? "", formData.currency)} />}
                       </div>
                     ))}
                     {options.length < 20 && (

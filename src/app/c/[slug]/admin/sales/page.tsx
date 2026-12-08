@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Banknote, Download, Loader2, Receipt, ShoppingBag, TrendingDown, TrendingUp, Users, type LucideIcon } from "lucide-react";
+import { Banknote, Coins, Download, Loader2, Package, Percent, Receipt, ShoppingBag, TrendingDown, TrendingUp, Users, type LucideIcon } from "lucide-react";
 import { CatalogAdminShell, useCatalogAdmin } from "../_components/CatalogAdminShell";
 import { CatalogAdminContent, CatalogAdminHeader } from "../_components/CatalogAdminSidebar";
 import { adminNavLabels } from "../_components/adminNav";
-import { useAdminLang, useCopy, useFormat, plural, type AdminLang } from "../_lib/i18n";
+import { ltr, useAdminLang, useCopy, useFormat, plural, type AdminLang } from "../_lib/i18n";
 import { useModule } from "../_lib/module";
 import { getDictionary } from "../../_lib/i18n";
 import { formatMoney } from "@/lib/catalog/price";
@@ -71,6 +71,16 @@ const en = {
       other: "# orders priced in L.L. aren't in these totals because no exchange rate is set.",
     }),
   setRate: "Set the rate",
+  profitTitle: "Profit on items",
+  profitSub: "What customers paid for items after discounts, minus what they cost you",
+  profit: "Profit",
+  margin: "Margin",
+  marginSub: "of item sales kept as profit",
+  costOfItems: "Cost of items sold",
+  coverage: (pct: string) => `This counts ${pct}% of your item sales. Items without a cost, and orders placed before their cost was added, aren't in it.`,
+  noCosts: "Add what each item costs you, and your profit shows here.",
+  addCosts: "Add costs",
+  productProfit: (profit: string, margin: string | null) => (margin === null ? `Profit ${profit}` : `Profit ${profit} · ${margin}%`),
   empty: "No sales on these dates yet.",
   emptyHint: "Share your page's link or QR code to start getting orders.",
   shareLink: "Get your QR code",
@@ -137,6 +147,16 @@ const ar: typeof en = {
       other: "# طلب بالليرة غير محسوب في هذه المجاميع لأن سعر الصرف غير محدد.",
     }),
   setRate: "حدّد السعر",
+  profitTitle: "الربح على الأصناف",
+  profitSub: "ما دفعه الزبائن ثمناً للأصناف بعد الخصومات، ناقص ما كلّفتك",
+  profit: "الربح",
+  margin: "هامش الربح",
+  marginSub: "من مبيعات الأصناف يبقى ربحاً",
+  costOfItems: "تكلفة الأصناف المباعة",
+  coverage: (pct) => `يشمل هذا ${ltr(`${pct}%`)} من مبيعات أصنافك. الأصناف التي بلا تكلفة، والطلبات التي سبقت إضافة تكلفتها، غير محسوبة.`,
+  noCosts: "أضف ما يكلّفك كل صنف، فيظهر ربحك هنا.",
+  addCosts: "أضف التكاليف",
+  productProfit: (profit, margin) => (margin === null ? `الربح ${ltr(profit)}` : `الربح ${ltr(profit)} · ${ltr(`${margin}%`)}`),
   empty: "لا مبيعات في هذه التواريخ بعد.",
   emptyHint: "شارك رابط صفحتك أو رمز QR لتبدأ باستقبال الطلبات.",
   shareLink: "احصل على رمز QR",
@@ -184,6 +204,11 @@ function presetRange(preset: Exclude<Preset, "custom">, today: string): { from: 
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
   }
 }
+
+/** Share of item sales the profit covers (1 = all of them) */
+const coverageOf = (totals: SalesTotals) => (totals.itemSales > 0 ? totals.costedSales / totals.itemSales : 0);
+/** Below this, profit isn't compared with the previous period: it would mostly show costs being added */
+const COMPARABLE = 0.95;
 
 /** Percent change, or null when there's nothing to compare with */
 function change(now: number, before: number): number | null {
@@ -474,6 +499,51 @@ function SalesView() {
                 ))}
               </dl>
 
+              {module.itemFields.cost && totals.orders > 0 && (
+                totals.costedSales > 0 ? (
+                  <section aria-labelledby="profit-title" className="space-y-3">
+                    <h2 id="profit-title" className="font-semibold text-ui-heading">
+                      {t.profitTitle}
+                      <span className="ms-2 text-sm font-normal text-ui-muted">{t.profitSub}</span>
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-3">
+                      <Kpi
+                        icon={Coins}
+                        label={t.profit}
+                        value={money(totals.profit)}
+                        delta={coverageOf(totals) >= COMPARABLE && coverageOf(previous) >= COMPARABLE ? change(totals.profit, previous.profit) : undefined}
+                      />
+                      <Kpi
+                        icon={Percent}
+                        label={t.margin}
+                        value={ltr(`${f.number((totals.profit / totals.costedSales) * 100, { maximumFractionDigits: 0 })}%`)}
+                        sub={t.marginSub}
+                      />
+                      <div className="col-span-2 lg:col-span-1">
+                        <Kpi icon={Package} label={t.costOfItems} value={money(totals.cost)} />
+                      </div>
+                    </div>
+                    {coverageOf(totals) < 0.995 && (
+                      <p className="text-sm text-ui-muted" role="note">
+                        {/* Rounded down (never "100%" while some is missing), but never "0%" when some is counted */}
+                        {t.coverage(f.number(Math.max(1, Math.floor(coverageOf(totals) * 100))))}{" "}
+                        <Link href={`/c/${slug}/admin/items`} className="font-semibold text-ui-primary underline">
+                          {t.addCosts}
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                ) : (
+                  <p className="rounded-panel border border-dashed border-ui-line bg-ui-surface p-4 text-sm text-ui-ink">
+                    <Coins className="me-2 inline h-4 w-4 text-ui-primary" aria-hidden />
+                    {t.noCosts}{" "}
+                    <Link href={`/c/${slug}/admin/items`} className="font-semibold text-ui-primary underline">
+                      {t.addCosts}
+                    </Link>
+                  </p>
+                )
+              )}
+
               {report.unconverted > 0 && (
                 <p className="rounded-panel border border-ui-line bg-ui-surface p-4 text-sm text-ui-ink" role="note">
                   {t.unconverted(report.unconverted, lang)}{" "}
@@ -544,8 +614,15 @@ function SalesView() {
                         {report.products.map((product, index) => (
                           <li key={product.id} className="flex items-center gap-3 py-2.5 text-sm">
                             <span className="w-5 shrink-0 text-center font-semibold tabular-nums text-ui-muted">{f.number(index + 1)}</span>
-                            <span className="min-w-0 flex-1 truncate font-medium text-ui-ink">
-                              <bdi>{(lang === "ar" ? product.name_ar || product.name_en : product.name_en || product.name_ar) || "—"}</bdi>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-medium text-ui-ink">
+                                <bdi>{(lang === "ar" ? product.name_ar || product.name_en : product.name_en || product.name_ar) || "—"}</bdi>
+                              </span>
+                              {module.itemFields.cost && product.profit != null && (
+                                <span className={`block text-xs tabular-nums ${product.profit < 0 ? "text-ui-danger" : "text-ui-muted"}`}>
+                                  {t.productProfit(money(product.profit), product.margin == null ? null : f.number(product.margin, { maximumFractionDigits: 0 }))}
+                                </span>
+                              )}
                             </span>
                             <span className="shrink-0 tabular-nums text-ui-muted">
                               {t.sold} {f.number(product.quantity)}

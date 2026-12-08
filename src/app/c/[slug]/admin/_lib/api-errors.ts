@@ -54,6 +54,7 @@ const EXACT: Record<string, string> = {
   "The stock changed while you were editing. Check the new numbers and save again.": "تغيّر المخزون أثناء التعديل. راجع الأرقام الجديدة واحفظ مرة أخرى.",
   "Couldn't save the changes. Please try again.": "تعذّر حفظ التغييرات. يُرجى المحاولة مرة أخرى.",
   "The old price must be a number of 0 or more": "السعر القديم يجب أن يكون رقماً يساوي 0 أو أكثر.",
+  "The cost must be a number of 0 or more": "التكلفة يجب أن تكون رقماً يساوي 0 أو أكثر.",
   "Duration must be between 5 minutes and 24 hours": "المدة يجب أن تكون بين 5 دقائق و24 ساعة.",
   // Sent to customers (the page shows its own words by code); listed so nothing shows in English
   "This page is not taking orders": "هذه الصفحة لا تستقبل طلبات حالياً.",
@@ -264,6 +265,7 @@ const PATTERNS: [RegExp, (...groups: string[]) => string][] = [
   [/^Image limit reached\. Maximum (\d+) images per catalog\.$/, (n) => `وصلت إلى الحد الأقصى للصور (${n} صورة).`],
   [/^Option (\d+) needs a name$/, (n) => `الخيار ${n} يحتاج إلى اسم.`],
   [/^Option (\d+) needs a price of 0 or more$/, (n) => `الخيار ${n} يحتاج إلى سعر يساوي 0 أو أكثر.`],
+  [/^Option (\d+)'s cost must be a number of 0 or more$/, (n) => `تكلفة الخيار ${n} يجب أن تكون رقماً يساوي 0 أو أكثر.`],
   [/^An item can have at most (\d+) options$/, (n) => `يمكن أن يكون للصنف ${n} خيارات كحد أقصى.`],
   [/^A page can have up to (\d+) team members$/, (n) => `يمكن أن يضم الفريق ${n} أعضاء كحد أقصى.`],
   [/^At most (\d+) FAQs are allowed$/, (n) => `الحد الأقصى ${n} سؤالاً.`],

@@ -37,6 +37,7 @@ const FILES = [
   "lib/db/migrations/20261118_waitlist.sql",
   "lib/db/migrations/20261208_invoices.sql",
   "lib/db/migrations/20261209_option_stock.sql",
+  "lib/db/migrations/20261210_item_costs.sql",
 ];
 
 // Tables that were only ever created by one-off scripts or at runtime

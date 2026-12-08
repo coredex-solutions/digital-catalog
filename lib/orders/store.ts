@@ -6,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import { v4 as uuidv4 } from "uuid";
 import type { InStatement, ResultSet } from "@libsql/client";
 import { getDb } from "../db/client";
+import { orderLineCosts } from "../catalog/costs-store";
+import type { LineCost } from "../catalog/costs";
 import type { PriceConfig } from "../catalog/price";
 import { stockToReserve, type OrderLineSnapshot, type ValidOrder } from "./validate";
 import type { StayBooking } from "./stays";
@@ -261,11 +263,13 @@ export async function createOrder(
     const existing = await findByClientKey(catalogId, order.clientKey);
     if (existing) return { ok: true, order: existing, repeated: true, lowStock: [] };
   }
-  if (!order.staff || order.staff.length === 0) return insertOrder(catalogId, order, priceConfig, source, status, null);
+  // What each line costs the business as of now, for profit (private: not in SavedOrder)
+  const lineCosts = await orderLineCosts(catalogId, order.lines);
+  if (!order.staff || order.staff.length === 0) return insertOrder(catalogId, order, priceConfig, source, status, null, lineCosts);
 
   const people = order.staff.length > 1 && order.requestedFor ? await leastBusyFirst(catalogId, order.staff, order.requestedFor.slice(0, 10)) : order.staff;
   for (const person of people) {
-    const result = await insertOrder(catalogId, order, priceConfig, source, status, person);
+    const result = await insertOrder(catalogId, order, priceConfig, source, status, person, lineCosts);
     if (result.ok || result.code !== "slot_taken") return result;
   }
   return { ok: false, code: "slot_taken" };
@@ -277,7 +281,8 @@ async function insertOrder(
   priceConfig: PriceConfig,
   source: "page" | "ai" | "admin",
   status: "new" | "confirmed",
-  person: StaffPick | null
+  person: StaffPick | null,
+  lineCosts: (LineCost | null)[] | null
 ): Promise<CreateResult> {
   const id = uuidv4();
   const reserve = stockToReserve(order.lines);
@@ -338,10 +343,10 @@ async function insertOrder(
             table_label, address, area, requested_for, party_size, lines, price_config, total_usd,
             note, lang, source, stock_reserved, client_key, delivery_fee, delivery_currency,
             payment_method, public_token, duration_minutes, discount, discount_currency, coupon_code,
-            check_out, staff_id, staff_name, created_at, updated_at
+            check_out, staff_id, staff_name, created_at, updated_at${lineCosts ? ", line_costs" : ""}
           ) SELECT
             ?, ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM orders WHERE catalog_id = ?), ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now')
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now')${lineCosts ? ", ?" : ""}
           WHERE ${slot.sql} AND ${coupon.sql} AND ${stay.sql}
           RETURNING *`,
     args: [
@@ -377,6 +382,7 @@ async function insertOrder(
       order.checkOut,
       person?.id ?? null,
       person ? staffName(person, order.lang) || null : null,
+      ...(lineCosts ? [JSON.stringify(lineCosts)] : []),
       ...slot.args,
       ...coupon.args,
       ...stay.args,

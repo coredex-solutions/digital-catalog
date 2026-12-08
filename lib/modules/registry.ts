@@ -75,7 +75,8 @@ export interface ModuleDefinition {
   /** Separate table reservation sheet (restaurants and cafés only) */
   tableBooking: boolean;
   /** Item editor fields beyond name/description/price/photo (stay: rooms, guests, weekend price) */
-  itemFields: { duration: boolean; sku: boolean; compareAtPrice: boolean; stay: boolean };
+  /** cost: what each item costs the business, for profit in the sales report (goods, not services or rooms) */
+  itemFields: { duration: boolean; sku: boolean; compareAtPrice: boolean; stay: boolean; cost: boolean };
   /** Booked by the night: guests pick check-in and check-out dates and see which rooms are free */
   nights: boolean;
   defaultAddons: readonly AddonId[];
@@ -110,7 +111,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     schedule: "none",
     itemLayout: "list",
     tableBooking: true,
-    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: false },
+    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: false, cost: true },
     nights: false,
     defaultAddons: ["options", "dietary", "tables"],
     allowedAddons: ["options", "dietary", "tables", "stock"],
@@ -144,7 +145,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     schedule: "optional",
     itemLayout: "grid",
     tableBooking: true,
-    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: false },
+    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: false, cost: true },
     nights: false,
     defaultAddons: ["options", "dietary"],
     allowedAddons: ["options", "dietary", "tables", "stock"],
@@ -180,7 +181,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     schedule: "none",
     itemLayout: "grid",
     tableBooking: false,
-    itemFields: { duration: false, sku: true, compareAtPrice: true, stay: false },
+    itemFields: { duration: false, sku: true, compareAtPrice: true, stay: false, cost: true },
     nights: false,
     defaultAddons: ["options", "stock"],
     allowedAddons: ["options", "stock", "dietary"],
@@ -217,7 +218,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     schedule: "required",
     itemLayout: "list",
     tableBooking: false,
-    itemFields: { duration: true, sku: false, compareAtPrice: false, stay: false },
+    itemFields: { duration: true, sku: false, compareAtPrice: false, stay: false, cost: false },
     nights: false,
     defaultAddons: ["options"],
     allowedAddons: ["options"],
@@ -252,7 +253,7 @@ export const MODULES: Record<ModuleId, ModuleDefinition> = {
     schedule: "none",
     itemLayout: "list",
     tableBooking: false,
-    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: true },
+    itemFields: { duration: false, sku: false, compareAtPrice: false, stay: true, cost: false },
     nights: true,
     defaultAddons: ["options"],
     allowedAddons: ["options"],

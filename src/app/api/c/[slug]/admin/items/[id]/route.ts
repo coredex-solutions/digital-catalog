@@ -17,6 +17,9 @@ import {
   type DishVariant,
 } from "@/lib/catalog/dish-info";
 import { planItemStock, readOptionStock, type StockRequest } from "@/lib/catalog/option-stock";
+import { planCosts } from "@/lib/catalog/costs";
+import { saveCostStatement } from "@/lib/catalog/costs-store";
+import { getModule } from "@/lib/modules/resolve";
 
 /** Tries at a save that only tidies per-option stock, when orders keep changing it meanwhile */
 const STOCK_ATTEMPTS = 3;
@@ -89,7 +92,7 @@ export async function PUT(
 
     // Verify item belongs to this catalog (and read its stock, for the stock rules below)
     const readCurrent = () =>
-      db.execute({ sql: "SELECT id, stock_qty, variant_stock, variants FROM menu_items WHERE id = ? AND catalog_id = ?", args: [id, catalog.id] });
+      db.execute({ sql: "SELECT id, stock_qty, variant_stock, variants, currency FROM menu_items WHERE id = ? AND catalog_id = ?", args: [id, catalog.id] });
     const check = await readCurrent();
 
     if (check.rows.length === 0) {
@@ -181,7 +184,23 @@ export async function PUT(
       }
     }
 
-    if (updates.length === 0 && !stockSent) {
+    // What it costs the business (goods only), when the form sends it: one cost, or one per option
+    // (sent with the options; without options in the body, the options' saved costs stay)
+    let costs: { cost: number | null; option_costs?: Record<string, number> | null } | null = null;
+    if (body.cost !== undefined && getModule(catalog).itemFields.cost) {
+      const optionIds = (newVariants ?? readVariants(check.rows[0].variants)).map((v) => v.id);
+      if (newVariants === null && optionIds.length > 0) costs = { cost: null };
+      else {
+        const plan = planCosts(
+          { cost: body.cost, optionCosts: Array.isArray(rawVariants) ? rawVariants.map((v) => (v && typeof v === "object" ? (v as Record<string, unknown>).cost : undefined)) : [] },
+          optionIds
+        );
+        if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: 400 });
+        costs = plan.value;
+      }
+    }
+
+    if (updates.length === 0 && !stockSent && !costs) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
 
@@ -236,6 +255,12 @@ export async function PUT(
         return NextResponse.json({ error: "Couldn't save the changes. Please try again." }, { status: 409 });
       }
       current = fresh;
+    }
+
+    // Costs are private and live (never published), so they're saved on their own
+    if (costs) {
+      const currency = typeof body.currency === "string" ? body.currency : String(check.rows[0].currency || "USD");
+      await db.execute(saveCostStatement(catalog.id, id, currency, costs));
     }
 
     return NextResponse.json({ success: true });

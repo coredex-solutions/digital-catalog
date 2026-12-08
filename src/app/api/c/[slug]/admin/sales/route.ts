@@ -33,7 +33,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   if (search.get("format") === "csv") {
     const lang = search.get("lang") === "ar" ? "ar" : "en";
-    const csv = await loadSalesCsv(catalog.id, range, lang, csvLabels(lang, getModule(catalog).id), parseInvoiceConfig(settings?.invoice_config).prefix);
+    const def = getModule(catalog);
+    const csv = await loadSalesCsv(catalog.id, range, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost);
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

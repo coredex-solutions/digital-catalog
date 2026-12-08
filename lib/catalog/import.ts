@@ -129,7 +129,7 @@ const HEADER_ALIASES: Record<Column, string[]> = {
   name_ar: ["namear", "namearabic", "الاسم", "اسمالطبق", "الطبق", "الاسمبالعربية", "اسم"],
   description_en: ["descriptionen", "description", "descriptionenglish", "details", "ingredients"],
   description_ar: ["descriptionar", "descriptionarabic", "الوصف", "الوصفبالعربية", "المكونات"],
-  price: ["price", "السعر", "سعر", "prix", "cost"],
+  price: ["price", "السعر", "سعر", "prix"],
   currency: ["currency", "العملة", "عملة"],
 };
 
@@ -170,6 +170,12 @@ export function categoriesFromTable(table: string[][], fallback: ImportCurrency)
       }
     }
   });
+  // "Cost" is the price on some menus, but the business's own cost in a sheet that also has a
+  // price: it only stands in when there is no price column
+  if (index.price === undefined) {
+    const cost = header.findIndex((cell) => headerKey(cell) === "cost");
+    if (cost >= 0 && !Object.values(index).includes(cost)) index.price = cost;
+  }
   const missingColumns: ("name" | "price")[] = [];
   if (index.name_en === undefined && index.name_ar === undefined) missingColumns.push("name");
   if (index.price === undefined) missingColumns.push("price");
