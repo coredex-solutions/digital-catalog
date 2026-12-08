@@ -9,7 +9,7 @@ import { getPriceConfig } from "@/lib/catalog/price";
 import { localized } from "@/app/c/[slug]/_lib/i18n";
 import { buildOrderMessage, buildReservationMessage, whatsappLink, type OrderType } from "@/app/c/[slug]/_lib/whatsapp";
 import type { ModuleId } from "@/lib/modules/registry";
-import { notifyNewOrder } from "@/lib/push";
+import { notifyLowStock, notifyNewOrder } from "@/lib/push";
 import { getSiteUrl } from "@/lib/utils/base-url";
 import { findCouponByCode } from "@/lib/orders/coupons-store";
 import { normalizeCode } from "@/lib/orders/coupons";
@@ -161,10 +161,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
     return NextResponse.json({ error: "Not enough stock for an item", code: "stock_changed" }, { status: 409 });
   }
-  // Notify the team's phones after answering the customer (only for a new order, not a retry)
+  // Notify the team's phones after answering the customer (only for a new order, not a retry):
+  // the order, then any product it left running low or sold out
   if (!saved.repeated) {
-    const order = saved.order;
-    after(() => notifyNewOrder(data.catalog.id, slug, order));
+    const { order, lowStock } = saved;
+    after(async () => {
+      await notifyNewOrder(data.catalog.id, slug, order);
+      await notifyLowStock(data.catalog.id, slug, lowStock, order.number);
+    });
   }
   return reply(saved.order, saved.repeated ? 200 : 201);
 }

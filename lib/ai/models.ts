@@ -11,6 +11,8 @@ export const AI_MODELS = {
   menuReading: process.env.GEMINI_TEXT_MODEL || "gemini-3.8-flash",
   /** AI waiter answers and training questions; fast and inexpensive */
   waiter: process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
+  /** Product descriptions in English and Arabic from the product's name and options */
+  describer: process.env.GEMINI_WRITER_MODEL || "gemini-3.5-flash-lite",
   /** "AI photo": enhancing an owner's dish photo or drawing an illustrative one */
   image: process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image",
   /** Groq: writing the About page from the owner's answers */

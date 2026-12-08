@@ -9,6 +9,7 @@ import { getDb } from "../db/client";
 import { formatTotal } from "../catalog/price";
 import { SALES_EMAIL } from "../contact";
 import type { SavedOrder } from "../orders/store";
+import type { StockAlert } from "../orders/stock-alerts";
 
 export interface PushConfig {
   publicKey: string;
@@ -118,6 +119,33 @@ export function waitlistNotification(date: string, name: string, lang: "en" | "a
 /** Tell the team someone joined a day's waiting list. Never throws. */
 export async function notifyWaitlist(catalogId: string, slug: string, date: string, name: string): Promise<void> {
   await notifyTeam(catalogId, (lang) => waitlistNotification(date, name, lang, slug), "normal");
+}
+
+/** Products named in one running-low notification; the rest are counted */
+const STOCK_NAMED = 4;
+
+/** "Running low" / "Olive oil: 3 left · Za'atar: sold out", opening the products page */
+export function stockNotification(items: StockAlert[], lang: "en" | "ar", slug: string, orderNumber: number) {
+  const named = items.slice(0, STOCK_NAMED).map((item) => {
+    const name = (lang === "ar" ? item.name_ar || item.name_en : item.name_en || item.name_ar).trim();
+    if (item.stock_qty <= 0) return lang === "ar" ? `${name}: نفد` : `${name}: sold out`;
+    return lang === "ar" ? `${name}: بقي ${item.stock_qty}` : `${name}: ${item.stock_qty} left`;
+  });
+  const more = items.length - named.length;
+  if (more > 0) named.push(lang === "ar" ? `و${more} غيرها` : `and ${more} more`);
+  const allGone = items.every((item) => item.stock_qty <= 0);
+  return {
+    title: lang === "ar" ? (allGone ? "نفد من المخزون" : "المخزون على وشك النفاد") : allGone ? "Sold out" : "Running low",
+    body: named.join(" · "),
+    url: `/c/${slug}/admin/items/`,
+    tag: `stock-${slug}-${orderNumber}`,
+  };
+}
+
+/** Tell the team an order left products running low or sold out. Never throws. */
+export async function notifyLowStock(catalogId: string, slug: string, items: StockAlert[], orderNumber: number): Promise<void> {
+  if (items.length === 0) return;
+  await notifyTeam(catalogId, (lang) => stockNotification(items, lang, slug, orderNumber), "normal");
 }
 
 /** Send a notification (worded per device language) to every team device that follows this catalog */

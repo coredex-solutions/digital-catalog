@@ -39,6 +39,8 @@ export const RATE_LIMITS = {
 
   // Owner-side AI writing tools, counted per catalog rather than per IP
   aiGenerate: { windowMs: 60 * 60 * 1000, maxRequests: 30, keyPrefix: 'ai-generate' }, // 30 calls/hour
+  // AI product descriptions, per catalog (each call writes up to 10 products)
+  aiDescribe: { windowMs: 60 * 60 * 1000, maxRequests: 60, keyPrefix: 'ai-describe' }, // 60 calls/hour
   // Reading a printed menu with AI, per catalog
   menuRead: { windowMs: 60 * 60 * 1000, maxRequests: 10, keyPrefix: 'menu-read' }, // 10 reads/hour
 };

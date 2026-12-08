@@ -73,6 +73,7 @@ const en = {
   alertsOn: "Alerts on",
   alertsHint: "Get told about new orders on this device: a notification, and a sound while this page is open",
   alertsPush: "Alerts are on. This device gets a notification for every new order, even when the dashboard is closed.",
+  alertsPushStock: "Alerts are on. This device gets a notification for every new order, and when a product is running low or sold out, even when the dashboard is closed.",
   alertsHomeScreen: "Sound is on while this page is open. For notifications when it's closed, add this page to your Home Screen (Share, then Add to Home Screen), open it from there and turn alerts on.",
   alertsEnabled: "Alerts are on. Keep this page open to hear new orders.",
   alertsNoNotify: "Sound is on. Notifications are blocked in this browser, so keep this tab in view.",
@@ -158,6 +159,7 @@ const ar: typeof en = {
   alertsOn: "التنبيهات مفعّلة",
   alertsHint: "أعلِمني بالطلبات الجديدة على هذا الجهاز: إشعار، وصوت عندما تكون هذه الصفحة مفتوحة",
   alertsPush: "التنبيهات مفعّلة. يصل إلى هذا الجهاز إشعار مع كل طلب جديد، حتى عندما تكون لوحة التحكم مغلقة.",
+  alertsPushStock: "التنبيهات مفعّلة. يصل إلى هذا الجهاز إشعار مع كل طلب جديد، وعندما يقترب منتج من النفاد أو ينفد، حتى عندما تكون لوحة التحكم مغلقة.",
   alertsHomeScreen: "الصوت مفعّل عندما تكون هذه الصفحة مفتوحة. لتصلك الإشعارات وهي مغلقة، أضف هذه الصفحة إلى الشاشة الرئيسية (مشاركة، ثم إضافة إلى الشاشة الرئيسية)، وافتحها من هناك وفعّل التنبيهات.",
   alertsEnabled: "التنبيهات مفعّلة. أبقِ هذه الصفحة مفتوحة لتسمع الطلبات الجديدة.",
   alertsNoNotify: "الصوت مفعّل. الإشعارات محظورة في هذا المتصفح، لذا أبقِ هذه الصفحة ظاهرة.",
@@ -552,7 +554,7 @@ function OrdersView() {
   const t = useCopy({ en, ar });
   const lang = useAdminLang();
   const { slug, catalog, fetchWithAuth, refreshNewOrders, newOrders, alertsOn, setAlertsOn } = useCatalogAdmin();
-  const { module } = useModule();
+  const { module, has } = useModule();
   // Links from other pages open a tab, a filter or a search: ?tab=active, ?unpaid=1, ?upcoming=1,
   // ?q=<phone>&from=&to= (the shell only shows this page in the browser, so reading the address here is safe)
   const [asked] = useState(() => new URLSearchParams(window.location.search));
@@ -798,7 +800,9 @@ function OrdersView() {
               text: alertsOn
                 ? t.alertsDisabled
                 : result.push === "on"
-                  ? t.alertsPush
+                  ? has("stock")
+                    ? t.alertsPushStock
+                    : t.alertsPush
                   : result.push === "needs_home_screen"
                     ? t.alertsHomeScreen
                     : result.push === "failed" && result.notifications

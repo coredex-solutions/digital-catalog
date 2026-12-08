@@ -15,6 +15,8 @@ import { useModule } from "../_lib/module";
 import { matchesQuery } from "../../_lib/search";
 import { keepFocusOnRow } from "../_components/keepFocusOnRow";
 import { AiPhotoPanel } from "./_components/AiPhotoPanel";
+import { AiDescribeButton } from "./_components/AiDescribeButton";
+import { BulkBar } from "./_components/BulkBar";
 import { compressImage } from "@/utils/image-compression";
 import { toWesternDigits } from "@/lib/utils/digits";
 import Image from "next/image";
@@ -42,6 +44,8 @@ import {
   ArrowDown,
   ArrowUpDown,
   Check,
+  EyeOff,
+  ListChecks,
 } from "lucide-react";
 
 interface Category {
@@ -142,6 +146,10 @@ function makeEn(n: ItemNouns["en"]) {
     moveDown: (name: string) => `Move ${name} down`,
     orderHint: "Saved as you go. Customers see the new order after you publish.",
     recommended: "Recommended",
+    select: "Select",
+    selectItem: (name: string) => `Select ${name}`,
+    selectSection: (name: string) => `Select all in ${name}`,
+    hidden: "Hidden from page",
     edit: (name: string) => `Edit ${name}`,
     delete: (name: string) => `Delete ${name}`,
     soldOutRestore: "Sold out · Restore",
@@ -251,6 +259,10 @@ function makeAr(n: ItemNouns["ar"]): ReturnType<typeof makeEn> {
     moveDown: (name) => `نقل ${name} للأسفل`,
     orderHint: "يُحفظ الترتيب تلقائياً، ويظهر للزبائن بعد النشر.",
     recommended: "ننصح به",
+    select: "اختيار",
+    selectItem: (name) => `اختيار ${name}`,
+    selectSection: (name) => `اختيار الكل في ${name}`,
+    hidden: "مخفي من الصفحة",
     edit: (name) => `تعديل ${name}`,
     delete: (name) => `حذف ${name}`,
     soldOutRestore: "نفدت الكمية · إعادة التوفر",
@@ -361,6 +373,18 @@ function ItemsPageContent() {
   const [query, setQuery] = useState("");
   /** The category whose dishes are being put in order (compact list with up/down buttons) */
   const [reorderCategory, setReorderCategory] = useState<string | null>(null);
+  // Selecting products to change many at once (the bar at the bottom)
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const toggleSelected = (ids: string[], on: boolean) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
   const [orderError, setOrderError] = useState<string | null>(null);
   // Saves of the dish order run one after another, in the order of the clicks
   const [enqueueOrderSave] = useState(() => {
@@ -739,6 +763,23 @@ function ItemsPageContent() {
             {t.importDishes}
           </Link>
         )}
+        {!isViewer && items.length > 0 && (
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => {
+              setSelecting((on) => !on);
+              setSelectedIds(new Set());
+              setReorderCategory(null);
+            }}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-5 text-xs font-semibold ${
+              selecting ? "border-ui-primary bg-ui-subtle text-ui-heading" : "border-ui-input bg-ui-surface text-ui-ink hover:bg-ui-subtle"
+            }`}
+          >
+            <ListChecks className="h-4 w-4" aria-hidden />
+            {t.select}
+          </button>
+        )}
       </CatalogAdminHeader>
 
       <CatalogAdminContent>
@@ -785,7 +826,7 @@ function ItemsPageContent() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 sm:gap-8">
             {[...Array(6)].map((_, i) => (
               <div key={i} className="glass rounded-panel p-5 sm:p-8 h-40" />
             ))}
@@ -826,13 +867,26 @@ function ItemsPageContent() {
         ) : (
           sections.map((section) => {
             const ordering = reorderCategory === section.id && !searching;
-            const canOrder = !searching && !isViewer && section.id !== "" && section.items.length > 1;
+            const canOrder = !searching && !selecting && !isViewer && section.id !== "" && section.items.length > 1;
+            const sectionIds = section.items.map((item) => item.id);
+            const sectionAll = sectionIds.every((id) => selectedIds.has(id));
             return (
           <section key={section.id || "other"} aria-labelledby={`section-${section.id || "other"}`} className="mb-10 sm:mb-14">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 id={`section-${section.id || "other"}`} className="text-lg font-semibold">
                 <bdi>{section.name}</bdi> <span className="text-sm font-normal text-ui-muted">· {f.number(section.items.length)}</span>
               </h2>
+              {selecting && (
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-2 text-sm font-medium text-ui-ink hover:bg-ui-subtle">
+                  <input
+                    type="checkbox"
+                    checked={sectionAll}
+                    onChange={(e) => toggleSelected(sectionIds, e.target.checked)}
+                    className="h-5 w-5 accent-[var(--ui-primary)]"
+                  />
+                  {t.selectSection(section.name)}
+                </label>
+              )}
               {canOrder && (
                 <button
                   type="button"
@@ -885,12 +939,34 @@ function ItemsPageContent() {
                 <p className="mt-3 text-sm text-ui-muted">{t.orderHint}</p>
               </>
             ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 sm:gap-8">
             {section.items.map((item) => (
               <div
                 key={item.id}
-                className="glass-card group relative overflow-hidden flex flex-col transition-all duration-500 hover:-translate-y-1"
+                onClick={
+                  selecting
+                    ? (e) => {
+                        // A tap anywhere on the card selects it, except on its own buttons
+                        if ((e.target as HTMLElement).closest("button, a, input, label")) return;
+                        toggleSelected([item.id], !selectedIds.has(item.id));
+                      }
+                    : undefined
+                }
+                className={`glass-card group relative overflow-hidden flex flex-col transition-all duration-500 hover:-translate-y-1 ${selecting ? "cursor-pointer" : ""} ${
+                  selecting && selectedIds.has(item.id) ? "ring-2 ring-ui-primary" : ""
+                } ${item.is_active === 0 ? "opacity-75" : ""}`}
               >
+                {selecting && (
+                  <label className="absolute top-2 start-2 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-control bg-ui-surface/90 shadow">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(item.id)}
+                      onChange={(e) => toggleSelected([item.id], e.target.checked)}
+                      aria-label={t.selectItem(pickName(item, lang))}
+                      className="h-5 w-5 accent-[var(--ui-primary)]"
+                    />
+                  </label>
+                )}
                 <div className="flex gap-4 sm:gap-6 p-4 sm:p-6">
                   <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-panel overflow-hidden flex-shrink-0 transition-all">
                     {item.image_url ? (
@@ -946,6 +1022,12 @@ function ItemsPageContent() {
                         <span className="text-xs text-ui-primary me-1">{item.currency}</span>
                         {f.number(Number(item.price) || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
+                      {item.is_active === 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-ui-subtle px-2 py-0.5 text-xs font-semibold text-ui-muted">
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden />
+                          {t.hidden}
+                        </span>
+                      )}
                       {showStock && item.stock_qty != null && (
                         <span className={`text-xs font-semibold ${item.stock_qty <= 0 ? "text-ui-warning" : "text-ui-muted"}`}>
                           {item.stock_qty <= 0 ? t.outOfStock : t.stockLeft(item.stock_qty)}
@@ -975,7 +1057,30 @@ function ItemsPageContent() {
             );
           })
         )}
+        {/* Room for the selection bar, so it never covers the last products */}
+        {selecting && <div className="h-56 sm:h-44" aria-hidden />}
       </CatalogAdminContent>
+
+      {selecting && (
+        <BulkBar
+          slug={slug}
+          fetchWithAuth={fetchWithAuth}
+          nouns={module.nouns}
+          selected={items.filter((item) => selectedIds.has(item.id))}
+          shownCount={visibleItems.length}
+          categories={categories}
+          onSelectAll={() => toggleSelected(visibleItems.map((item) => item.id), true)}
+          onClear={() => setSelectedIds(new Set())}
+          onClose={() => {
+            setSelecting(false);
+            setSelectedIds(new Set());
+          }}
+          onChanged={(removed) => {
+            if (removed) setSelectedIds(new Set());
+            fetchData();
+          }}
+        />
+      )}
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-8 bg-black/40 animate-in fade-in duration-300 sm:overflow-y-auto custom-scrollbar">
@@ -1102,6 +1207,21 @@ function ItemsPageContent() {
                         </div>
                       </>
                     )}
+                    <AiDescribeButton
+                      key={editingItem?.id || "new"}
+                      slug={slug}
+                      fetchWithAuth={fetchWithAuth}
+                      disabled={isViewer}
+                      draft={{
+                        name_en: formData.name_en,
+                        name_ar: formData.name_ar,
+                        category: pickName(categories.find((c) => c.id === formData.category_id), "en"),
+                        options: options.map((o) => o.name_en.trim() || o.name_ar.trim()).filter(Boolean),
+                        description_en: formData.description_en,
+                        description_ar: formData.description_ar,
+                      }}
+                      onWrite={(text) => setFormData((p) => ({ ...p, ...text }))}
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

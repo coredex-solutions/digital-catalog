@@ -12,6 +12,7 @@ import type { StayBooking } from "./stays";
 import { staffName, type StaffPick } from "./staff";
 import { issueInvoice } from "./invoice";
 import { findFilter, type OrderFind } from "./search";
+import { stockAlerts, type StockAlert } from "./stock-alerts";
 
 export const ORDER_STATUSES = ["new", "confirmed", "ready", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -174,7 +175,8 @@ async function withInvoice(catalogId: string, order: SavedOrder): Promise<SavedO
 }
 
 export type CreateResult =
-  | { ok: true; order: SavedOrder; repeated: boolean }
+  /** lowStock: products this order brought down to running low or sold out (empty for a repeat) */
+  | { ok: true; order: SavedOrder; repeated: boolean; lowStock: StockAlert[] }
   | { ok: false; code: "stock_changed" | "slot_taken" | "coupon_used_up" };
 
 export async function findByClientKey(catalogId: string, clientKey: string): Promise<SavedOrder | null> {
@@ -256,7 +258,7 @@ export async function createOrder(
 ): Promise<CreateResult> {
   if (order.clientKey) {
     const existing = await findByClientKey(catalogId, order.clientKey);
-    if (existing) return { ok: true, order: existing, repeated: true };
+    if (existing) return { ok: true, order: existing, repeated: true, lowStock: [] };
   }
   if (!order.staff || order.staff.length === 0) return insertOrder(catalogId, order, priceConfig, source, status, null);
 
@@ -386,11 +388,14 @@ async function insertOrder(
     });
   }
   // Then its stock, only if the order was inserted. The menu_items_stock_not_negative trigger
-  // aborts the whole batch (order included) if any item would go below zero.
+  // aborts the whole batch (order included) if any item would go below zero. What is left comes
+  // back, for the running-low alert.
+  const firstStock = statements.length;
   for (const [itemId, quantity] of reserve) {
     statements.push({
       sql: `UPDATE menu_items SET stock_qty = stock_qty - ?
-            WHERE id = ? AND catalog_id = ? AND stock_qty IS NOT NULL AND EXISTS (SELECT 1 FROM orders WHERE id = ?)`,
+            WHERE id = ? AND catalog_id = ? AND stock_qty IS NOT NULL AND EXISTS (SELECT 1 FROM orders WHERE id = ?)
+            RETURNING id, name_en, name_ar, stock_qty`,
       args: [quantity, itemId, catalogId, id],
     });
   }
@@ -409,14 +414,15 @@ async function insertOrder(
       }
       return { ok: false, code: "slot_taken" };
     }
-    return { ok: true, order: toOrder(row), repeated: false };
+    const left = results.slice(firstStock).flatMap(rowsOf);
+    return { ok: true, order: toOrder(row), repeated: false, lowStock: stockAlerts(left, reserve) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("out_of_stock")) return { ok: false, code: "stock_changed" };
     // The same request arrived twice at once: the other one saved it
     if (order.clientKey && /UNIQUE constraint failed: orders\.catalog_id, orders\.client_key/.test(message)) {
       const existing = await findByClientKey(catalogId, order.clientKey);
-      if (existing) return { ok: true, order: existing, repeated: true };
+      if (existing) return { ok: true, order: existing, repeated: true, lowStock: [] };
     }
     throw error;
   }

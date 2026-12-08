@@ -2,7 +2,8 @@
 // subscription can't point the server at another address), and the text is short and localized.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isAllowedEndpoint, notificationFor, parseSubscription, pushConfig } from "@/lib/push";
+import { isAllowedEndpoint, notificationFor, parseSubscription, pushConfig, stockNotification } from "@/lib/push";
+import { stockAlerts } from "@/lib/orders/stock-alerts";
 import type { SavedOrder } from "@/lib/orders/store";
 
 const keys = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
@@ -90,4 +91,38 @@ test("the notification names the order, customer, total and table, and opens the
   const ar = notificationFor({ ...order, kind: "request", lines: [], table_label: null, requested_for: "2026-11-06T10:30" }, "ar", "lea");
   assert.equal(ar.title, "طلب موعد جديد #12");
   assert.equal(ar.body, "Rami · 2026-11-06 10:30");
+});
+
+test("stockAlerts: only products this order took into running low or sold out", () => {
+  const taken = new Map([["a", 2], ["b", 1], ["c", 3], ["d", 1], ["e", 4]]);
+  const after = [
+    { id: "a", name_en: "Olive oil", name_ar: "زيت زيتون", stock_qty: 4 }, // 6 -> 4: turned low
+    { id: "b", name_en: "Soap", name_ar: "صابون", stock_qty: 3 }, // 4 -> 3: already low, no repeat
+    { id: "c", name_en: "Zaatar", name_ar: "زعتر", stock_qty: 0 }, // 3 -> 0: sold out
+    { id: "d", name_en: "Honey", name_ar: "عسل", stock_qty: 20 }, // plenty left
+    { id: "e", name_en: "Jam", name_ar: "مربى", stock_qty: 5 }, // 9 -> 5: exactly the line
+    { id: "x", name_en: "Not in the order", name_ar: "", stock_qty: 1 },
+  ];
+  assert.deepEqual(
+    stockAlerts(after, taken).map((item) => [item.id, item.stock_qty]),
+    [["c", 0], ["a", 4], ["e", 5]]
+  );
+  assert.deepEqual(stockAlerts([], taken), []);
+});
+
+test("stockNotification: names a few products, per language, and opens the products page", () => {
+  const items = [
+    { id: "c", name_en: "Zaatar", name_ar: "زعتر", stock_qty: 0 },
+    { id: "a", name_en: "Olive oil", name_ar: "", stock_qty: 3 },
+  ];
+  const en = stockNotification(items, "en", "souk", 12);
+  assert.equal(en.title, "Running low");
+  assert.equal(en.body, "Zaatar: sold out · Olive oil: 3 left");
+  assert.equal(en.url, "/c/souk/admin/items/");
+  assert.equal(en.tag, "stock-souk-12");
+  const ar = stockNotification(items, "ar", "souk", 12);
+  assert.equal(ar.body, "زعتر: نفد · Olive oil: بقي 3");
+  assert.equal(stockNotification([items[0]], "en", "souk", 12).title, "Sold out");
+  const many = Array.from({ length: 6 }, (_, i) => ({ id: `i${i}`, name_en: `P${i}`, name_ar: "", stock_qty: 1 }));
+  assert.match(stockNotification(many, "en", "souk", 1).body, /P3: 1 left · and 2 more$/);
 });

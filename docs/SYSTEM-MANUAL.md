@@ -48,7 +48,7 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | Sales | Sales, orders, average order and customers (new and returning) for any dates, each compared with the period before; a sales chart; best sellers; how customers pay and order; top delivery areas; busiest hours and days; coupon results; and a CSV of every order for the accountant |
 | Customers | A list built from orders: visits, total spent, last order, the customer's orders, WhatsApp and call buttons, CSV export |
 | Offers | Coupons and the loyalty card |
-| Items and categories | Adds products, prices, photos, stock, sizes and extras. AI can enhance photos and import a menu from a photo or file |
+| Items and categories | Adds products, prices, photos, stock, sizes and extras. AI can enhance photos, import a menu from a photo or file, and write descriptions in Arabic and English. "Select" changes many products at once: show or hide them, mark them sold out or available, move them to a category, change prices by a percentage, write missing descriptions, or delete them |
 | Publish | Edits stay in a draft until published; earlier versions can be restored |
 | About, hours, FAQs, branches | Business details shown on the page |
 | AI assistant | What the AI assistant knows and how it answers |
@@ -58,11 +58,13 @@ The owner signs up, picks a business type and runs everything from a dashboard t
 | Team | Adds staff logins with roles (owner, editor, viewer) |
 | Billing | Current plan and renewal, paid by Whish or OMT |
 
-New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open.
+New-order alerts can sound a chime and send a phone notification, so the owner does not have to keep the dashboard open. For businesses that track stock, the same phones are also told when an order leaves a product with 5 or fewer units, or sold out. Each product is announced once when it crosses the line, not again on every later order.
 
 **Invoices.** Every order gets an invoice number the first time it is marked paid or done, or when the team taps "Issue invoice" on it. Each business has its own sequence (INV-00001, INV-00002…), and a number is never reused or changed. Cancelled orders and table bookings without prices get no invoice; an order cancelled after its invoice keeps the number and the invoice says "Cancelled". The invoice page prints on A4 and "Save as PDF" in the print window gives a file. It can be sent to the customer on WhatsApp in one tap. If the business's prices include VAT (11% in Lebanon), the invoice shows how much of the total is VAT; prices don't change.
 
 **Today on the home page.** The dashboard home opens with Today once a business has orders; a new business still sees its setup steps first. It refreshes when a new order arrives and every few minutes. "Running low" lists products with 5 or fewer units left, sold-out ones first, and shows only for businesses that track stock.
+
+**Changing many products at once.** On the Products page, "Select" puts a checkbox on every product and a bar at the bottom of the screen. A category's products can be selected together. A price change by a percentage moves every price of a product together (options, the old crossed-out price, the weekend price); dollar prices are rounded to the cent and L.L. prices to the nearest 1,000. Hidden products stay in the list with a "Hidden from page" label. Like every edit, bulk changes stay in the draft until published. "Write descriptions" fills in only missing descriptions, ten products at a time, and never replaces what the owner wrote. In the product form, "Write description with AI" writes both languages from the name, category and options; the owner reads it, and Undo puts back the old text. The AI is told to use only what the name and options say, without inventing ingredients, materials or sizes.
 
 **Finding orders.** The search on the Orders page looks through every order, whatever its status, newest first. A short number (up to 7 digits) finds the order or invoice with that number, and also phone numbers that contain it; a "#" in front means order or invoice number only. Longer numbers are phone numbers, matched however they were typed (03 123 456, +961 3 123 456, Arabic digits). Anything with letters is a customer name. Dates are Beirut days. "Unpaid only" and the order-type filter still apply. The download has the same columns as the Sales CSV, for the orders found. On the Customers page, "Orders" opens that customer's orders.
 
@@ -109,9 +111,10 @@ The app runs on one rented server. The data and photos are stored with outside s
 | Photos | Cloudflare R2 | Item and cover photos | Yes |
 | Email | Any SMTP mailbox | Signup codes and plan reminder emails | Yes |
 | Daily job | Server crontab | Sends plan-ending reminder emails every morning | Yes |
-| Phone alerts | Web Push (free, needs two keys) | New-order and waiting-list alerts on the owner's phone | Strongly recommended |
+| Phone alerts | Web Push (free, needs two keys) | New-order, waiting-list and running-low alerts on the owner's phone | Strongly recommended |
 | AI photos and menu import | Google Gemini | Enhances photos, reads printed menus | Optional |
 | AI assistant | Google Gemini (same key as AI photos); voice questions use Groq | Chats with customers on the business page | Optional |
+| AI product descriptions | Google Gemini, or Groq when there is no Gemini key | Writes product descriptions in Arabic and English | Optional |
 
 **Security:**
 
@@ -122,7 +125,7 @@ The app runs on one rented server. The data and photos are stored with outside s
 
 **Quality:**
 
-- 142 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, plans and Arabic wording.
+- 148 automatic tests cover orders, delivery, payments, bookings, staff, the waiting list, coupons, invoices, sales reports, the Today panel, order search, bulk product changes, AI descriptions, running-low alerts, plans and Arabic wording.
 - A full launch test on 19 November 2026 opened 255 pages in both languages at phone width, ran 51 order and booking checks and 14 email checks on a production build, and found no known security problems in the packages.
 - On 8 December 2026 a production build passed 35 end-to-end checks of invoices and the latest fixes (in Arabic and English, at phone and desktop width, including the printed PDF). Google Lighthouse on the public pages: accessibility 99–100, best practices 100, SEO 100; speed 77–95 on this office PC, to be measured again on the live site with PageSpeed Insights.
 
@@ -149,7 +152,7 @@ No features are missing for launch. What is missing is the live setup, a few bus
 
 | What is missing | Why it matters | Who |
 | --- | --- | --- |
-| AI keys (Google Gemini, Groq) | Without Gemini, AI photos, menu import and the AI assistant are off; without Groq, About-page writing and voice questions are off | You |
+| AI keys (Google Gemini, Groq) | Without Gemini, AI photos, menu import and the AI assistant are off; without Groq, About-page writing and voice questions are off; without either, AI product descriptions are off | You |
 | Demo pages have no loyalty card or OMT yet (delivery areas, Whish and coupons are set up) | Businesses trying the demos see most, not all, of what sets Core Shop apart | Claude, if wanted |
 | Subscription receipts | Owners paying by Whish or OMT will ask for a receipt; today this is manual | You decide, Claude can build |
 | 5 to 10 pilot businesses | Real quotes and photos for the landing page, which has no testimonials yet | You |
