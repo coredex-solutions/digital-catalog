@@ -382,6 +382,31 @@ export function buildSalesReport(
   };
 }
 
+type TotalsWithoutProfit = Omit<SalesTotals, "costedSales" | "cost" | "profit">;
+
+/** The report as the team sees it: no costs or profit (only the owner sees those, see seesCosts) */
+export type TeamSalesReport = Omit<SalesReport, "totals" | "previous" | "products"> & {
+  totals: TotalsWithoutProfit;
+  previous: TotalsWithoutProfit;
+  products: Omit<ProductSales, "profit" | "margin">[];
+};
+
+function omit<T extends object, K extends keyof T>(value: T, keys: readonly K[]): Omit<T, K> {
+  const copy: Partial<T> = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy as Omit<T, K>;
+}
+
+export function withoutProfit(report: SalesReport): TeamSalesReport {
+  const profitFields = ["costedSales", "cost", "profit"] as const;
+  return {
+    ...report,
+    totals: omit(report.totals, profitFields),
+    previous: omit(report.previous, profitFields),
+    products: report.products.map((product) => omit(product, ["profit", "margin"] as const)),
+  };
+}
+
 function parseJson<T>(value: unknown, fallback: T): T {
   try {
     return value == null ? fallback : (JSON.parse(String(value)) as T);

@@ -18,7 +18,7 @@ import { PLAN_CONFIG } from "@/lib/plans";
 import { planReorder } from "@/lib/catalog/reorder";
 import { parseItemExtras } from "@/lib/catalog/item-extras";
 import { planItemStock } from "@/lib/catalog/option-stock";
-import { planCosts, readOptionCosts } from "@/lib/catalog/costs";
+import { planCosts, readOptionCosts, seesCosts } from "@/lib/catalog/costs";
 import { saveCostStatement } from "@/lib/catalog/costs-store";
 import { getModule } from "@/lib/modules/resolve";
 import { v4 as uuidv4 } from "uuid";
@@ -42,12 +42,15 @@ export async function GET(
 
   const db = getDb();
 
+  // Costs only for the owner
+  const withCosts = seesCosts(auth.admin.role);
   let sql = `
-    SELECT m.*, COALESCE(NULLIF(c.name_en, ''), c.name_ar) as category_name,
-      ic.cost AS cost, ic.currency AS cost_currency, ic.option_costs AS option_costs
+    SELECT m.*, COALESCE(NULLIF(c.name_en, ''), c.name_ar) as category_name${
+      withCosts ? ", ic.cost AS cost, ic.currency AS cost_currency, ic.option_costs AS option_costs" : ""
+    }
     FROM menu_items m
     LEFT JOIN categories c ON c.id = m.category_id
-    LEFT JOIN item_costs ic ON ic.item_id = m.id AND ic.catalog_id = m.catalog_id
+    ${withCosts ? "LEFT JOIN item_costs ic ON ic.item_id = m.id AND ic.catalog_id = m.catalog_id" : ""}
     WHERE m.catalog_id = ?
   `;
   const args: InValue[] = [catalog.id];
@@ -63,7 +66,7 @@ export async function GET(
   const result = await db.execute({ sql, args });
 
   // Options, dietary tags, allergens and option costs are stored as JSON text; send them parsed
-  const items = result.rows.map((row) => ({ ...row, ...readDishInfo(row), option_costs: readOptionCosts(row.option_costs) }));
+  const items = result.rows.map((row) => ({ ...row, ...readDishInfo(row), ...(withCosts ? { option_costs: readOptionCosts(row.option_costs) } : {}) }));
 
   return NextResponse.json({ items });
 }
@@ -124,9 +127,10 @@ export async function POST(
       optionStock = plan.write;
     }
 
-    // What it costs the business (goods only): one cost, or one per option, sent with the options
+    // What it costs the business (goods only): one cost, or one per option, sent with the options.
+    // Only the owner's form has costs: anyone else's are ignored
     let costs: { cost: number | null; option_costs: Record<string, number> | null } | null = null;
-    if (body.cost !== undefined && getModule(catalog).itemFields.cost) {
+    if (body.cost !== undefined && getModule(catalog).itemFields.cost && seesCosts(auth.admin.role)) {
       const plan = planCosts(
         { cost: body.cost, optionCosts: Array.isArray(body.variants) ? body.variants.map((v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>).cost : undefined)) : [] },
         variants.value.map((v) => v.id)

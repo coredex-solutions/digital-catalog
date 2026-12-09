@@ -8,6 +8,7 @@ import { parseMarketingConfig } from "@/lib/marketing";
 import { getModule } from "@/lib/modules/resolve";
 import { parseInvoiceConfig } from "@/lib/orders/invoice";
 import { ordersMatching, salesCsv } from "@/lib/orders/sales";
+import { seesCosts } from "@/lib/catalog/costs";
 import { findFilter, parseFind } from "@/lib/orders/search";
 import { csvLabels } from "../_lib/csv-labels";
 
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const settings = (await getCatalogSettings(catalog.id)) as unknown as Record<string, unknown> | null;
     const rows = await ordersMatching(catalog.id, findFilter(find, { kind, unpaid }));
     const def = getModule(catalog);
-    const csv = salesCsv(rows, null, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost);
+    const csv = salesCsv(rows, null, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost && seesCosts(auth.admin.role));
     const days = find.from || find.to ? `-${find.from ?? "start"}-to-${find.to ?? "today"}` : "";
     return new NextResponse(csv, {
       headers: {

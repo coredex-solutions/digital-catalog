@@ -2,8 +2,8 @@
 // order keeps, and the profit the sales report and its spreadsheet work out from them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineCostsFor, parseCost, planCosts, profitOf, readLineCosts, readOptionCosts, unitCost, type ItemCost } from "../lib/catalog/costs";
-import { buildSalesReport, lineProfits, salesCsv, type SalesRow } from "../lib/orders/sales";
+import { lineCostsFor, parseCost, planCosts, profitOf, readLineCosts, readOptionCosts, seesCosts, unitCost, type ItemCost } from "../lib/catalog/costs";
+import { buildSalesReport, lineProfits, salesCsv, withoutProfit, type SalesRow } from "../lib/orders/sales";
 import { categoriesFromTable, parseTable } from "../lib/catalog/import";
 import type { OrderLineSnapshot } from "../lib/orders/validate";
 
@@ -161,4 +161,20 @@ test("a spreadsheet's Cost column is only read as the price when there is no Pri
   assert.equal(both.categories[0].dishes[0].price, 4);
   const costOnly = categoriesFromTable(parseTable("Name,Cost\nHummus,4\n"), "USD");
   assert.equal(costOnly.categories[0].dishes[0].price, 4);
+});
+
+test("only the owner sees costs and profit: the team's report has none of it", () => {
+  // "admin" and no role are owners from before team roles
+  assert.deepEqual(["owner", "admin", null, undefined, "editor", "viewer"].map(seesCosts), [true, true, true, true, false, false]);
+  const report = buildSalesReport(
+    [order({ lines: [line("burger", 10)], line_costs: [{ cost: 4, currency: "USD" }] })],
+    { from: "2026-12-01", to: "2026-12-07" }
+  );
+  const team = withoutProfit(report);
+  const text = JSON.stringify(team);
+  assert.doesNotMatch(text, /"profit"|"margin"|"cost"|"costedSales"/);
+  // Everything else is the same
+  assert.equal(team.totals.sales, report.totals.sales);
+  assert.equal(team.totals.itemSales, report.totals.itemSales);
+  assert.deepEqual(team.products.map((p) => [p.id, p.quantity, p.sales]), report.products.map((p) => [p.id, p.quantity, p.sales]));
 });

@@ -3,6 +3,7 @@ import { verifyCatalogAdminToken } from './jwt';
 import { CatalogAdminJWTPayload } from '../db/types';
 import { getDb } from '../db/client';
 import { SQL_GRACE_MODIFIER } from "@/lib/plans";
+import { isOwnerRole } from './roles';
 
 // Methods that never change data
 const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
@@ -144,10 +145,7 @@ export async function requireCatalogAdmin(
   return { success: true, admin: { ...payload, role: (admin.role || 'admin') as CatalogAdminJWTPayload['role'] } };
 }
 
-/** 'owner' and the original 'admin' role both mean the restaurant's owner */
-export function isOwnerRole(role: unknown): boolean {
-  return role === 'owner' || role === 'admin' || role === null || role === undefined;
-}
+export { isOwnerRole };
 
 /**
  * Helper to extract catalog admin from cookie (for SSR pages)

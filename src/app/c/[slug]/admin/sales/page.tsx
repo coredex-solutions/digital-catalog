@@ -11,7 +11,7 @@ import { ltr, useAdminLang, useCopy, useFormat, plural, type AdminLang } from ".
 import { useModule } from "../_lib/module";
 import { getDictionary } from "../../_lib/i18n";
 import { formatMoney } from "@/lib/catalog/price";
-import type { Breakdown, SalesReport, SalesTotals } from "@/lib/orders/sales";
+import type { Breakdown, SalesReport, SalesTotals, TeamSalesReport } from "@/lib/orders/sales";
 
 type Preset = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "90d" | "year" | "custom";
 const PRESETS: Preset[] = ["today", "yesterday", "7d", "30d", "month", "lastMonth", "90d", "year", "custom"];
@@ -166,7 +166,8 @@ const ar: typeof en = {
 };
 
 interface SalesResponse {
-  report: SalesReport;
+  /** Costs and profit are only in the owner's report */
+  report: SalesReport | TeamSalesReport;
   display: { currency: string; rate: number };
   /** Delivery area ids to their names */
   areaNames?: Record<string, { en: string; ar: string }>;
@@ -387,8 +388,10 @@ function SalesView() {
     }
   };
 
-  const totals: SalesTotals | undefined = report?.totals;
+  const totals = report?.totals;
   const previous = report?.previous;
+  // Profit, when the report has it (the owner's)
+  const profit = totals && previous && "profit" in totals && "profit" in previous ? { totals, previous } : null;
   const busiestHour = report ? report.hours.indexOf(Math.max(...report.hours)) : -1;
   const busiestDay = report ? report.weekdays.indexOf(Math.max(...report.weekdays)) : -1;
 
@@ -499,8 +502,8 @@ function SalesView() {
                 ))}
               </dl>
 
-              {module.itemFields.cost && totals.orders > 0 && (
-                totals.costedSales > 0 ? (
+              {module.itemFields.cost && profit && totals.orders > 0 && (
+                profit.totals.costedSales > 0 ? (
                   <section aria-labelledby="profit-title" className="space-y-3">
                     <h2 id="profit-title" className="font-semibold text-ui-heading">
                       {t.profitTitle}
@@ -510,23 +513,27 @@ function SalesView() {
                       <Kpi
                         icon={Coins}
                         label={t.profit}
-                        value={money(totals.profit)}
-                        delta={coverageOf(totals) >= COMPARABLE && coverageOf(previous) >= COMPARABLE ? change(totals.profit, previous.profit) : undefined}
+                        value={money(profit.totals.profit)}
+                        delta={
+                          coverageOf(profit.totals) >= COMPARABLE && coverageOf(profit.previous) >= COMPARABLE
+                            ? change(profit.totals.profit, profit.previous.profit)
+                            : undefined
+                        }
                       />
                       <Kpi
                         icon={Percent}
                         label={t.margin}
-                        value={ltr(`${f.number((totals.profit / totals.costedSales) * 100, { maximumFractionDigits: 0 })}%`)}
+                        value={ltr(`${f.number((profit.totals.profit / profit.totals.costedSales) * 100, { maximumFractionDigits: 0 })}%`)}
                         sub={t.marginSub}
                       />
                       <div className="col-span-2 lg:col-span-1">
-                        <Kpi icon={Package} label={t.costOfItems} value={money(totals.cost)} />
+                        <Kpi icon={Package} label={t.costOfItems} value={money(profit.totals.cost)} />
                       </div>
                     </div>
-                    {coverageOf(totals) < 0.995 && (
+                    {coverageOf(profit.totals) < 0.995 && (
                       <p className="text-sm text-ui-muted" role="note">
                         {/* Rounded down (never "100%" while some is missing), but never "0%" when some is counted */}
-                        {t.coverage(f.number(Math.max(1, Math.floor(coverageOf(totals) * 100))))}{" "}
+                        {t.coverage(f.number(Math.max(1, Math.floor(coverageOf(profit.totals) * 100))))}{" "}
                         <Link href={`/c/${slug}/admin/items`} className="font-semibold text-ui-primary underline">
                           {t.addCosts}
                         </Link>
@@ -618,7 +625,7 @@ function SalesView() {
                               <span className="block truncate font-medium text-ui-ink">
                                 <bdi>{(lang === "ar" ? product.name_ar || product.name_en : product.name_en || product.name_ar) || "—"}</bdi>
                               </span>
-                              {module.itemFields.cost && product.profit != null && (
+                              {module.itemFields.cost && "profit" in product && product.profit != null && (
                                 <span className={`block text-xs tabular-nums ${product.profit < 0 ? "text-ui-danger" : "text-ui-muted"}`}>
                                   {t.productProfit(money(product.profit), product.margin == null ? null : f.number(product.margin, { maximumFractionDigits: 0 }))}
                                 </span>

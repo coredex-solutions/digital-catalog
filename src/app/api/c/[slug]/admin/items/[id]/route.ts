@@ -17,7 +17,7 @@ import {
   type DishVariant,
 } from "@/lib/catalog/dish-info";
 import { planItemStock, readOptionStock, type StockRequest } from "@/lib/catalog/option-stock";
-import { planCosts } from "@/lib/catalog/costs";
+import { planCosts, seesCosts } from "@/lib/catalog/costs";
 import { saveCostStatement } from "@/lib/catalog/costs-store";
 import { getModule } from "@/lib/modules/resolve";
 
@@ -185,9 +185,10 @@ export async function PUT(
     }
 
     // What it costs the business (goods only), when the form sends it: one cost, or one per option
-    // (sent with the options; without options in the body, the options' saved costs stay)
+    // (sent with the options; without options in the body, the options' saved costs stay).
+    // Only the owner's form has costs: anyone else's are ignored, and an editor's changes keep them
     let costs: { cost: number | null; option_costs?: Record<string, number> | null } | null = null;
-    if (body.cost !== undefined && getModule(catalog).itemFields.cost) {
+    if (body.cost !== undefined && getModule(catalog).itemFields.cost && seesCosts(auth.admin.role)) {
       const optionIds = (newVariants ?? readVariants(check.rows[0].variants)).map((v) => v.id);
       if (newVariants === null && optionIds.length > 0) costs = { cost: null };
       else {

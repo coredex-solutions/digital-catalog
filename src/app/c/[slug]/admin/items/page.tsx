@@ -20,7 +20,7 @@ import { BulkBar } from "./_components/BulkBar";
 import { compressImage } from "@/utils/image-compression";
 import { toWesternDigits } from "@/lib/utils/digits";
 import { readOptionStock } from "@/lib/catalog/option-stock";
-import { parseCost, profitOf } from "@/lib/catalog/costs";
+import { parseCost, profitOf, seesCosts } from "@/lib/catalog/costs";
 import { formatMoney } from "@/lib/catalog/price";
 import Image from "next/image";
 import Link from "next/link";
@@ -412,6 +412,8 @@ function ItemsPageContent() {
   const isViewer = user?.role === 'viewer';
   // Words and fields follow the module: dishes, items, products or services
   const { module, has } = useModule();
+  // What items cost the business: goods only, and only the owner sees and changes it
+  const showCost = module.itemFields.cost && !!user && seesCosts(user.role);
   const copy = useMemo(() => ({ en: makeEn(module.nouns.en), ar: makeAr(module.nouns.ar) }), [module]);
   const t = useCopy(copy);
   const showStock = has("stock");
@@ -680,10 +682,10 @@ function ItemsPageContent() {
         name_ar: o.name_ar.trim(),
         price: o.price,
         ...(countPerOption ? { stock: (o.stock ?? "").trim() === "" ? 0 : (o.stock ?? "").trim() } : {}),
-        ...(module.itemFields.cost ? { cost: (o.cost ?? "").trim() } : {}),
+        ...(showCost ? { cost: (o.cost ?? "").trim() } : {}),
       })),
       // Cost sits next to every price: the item's own, or each option's (sent with the options)
-      ...(module.itemFields.cost ? { cost: hasOptions ? "" : extras.cost.trim() } : {}),
+      ...(showCost ? { cost: hasOptions ? "" : extras.cost.trim() } : {}),
       // Fields the module doesn't use are left as they are
       ...(showDietary ? { dietary, allergens: allergensChecked ? allergens : null } : {}),
       ...stockFields,
@@ -1365,7 +1367,7 @@ function ItemsPageContent() {
                     </div>
                   </div>
 
-                  {module.itemFields.cost && options.length === 0 && (
+                  {showCost && options.length === 0 && (
                     <div>
                       <label htmlFor="item-cost" className="text-xs font-semibold text-ui-muted block mb-2">{t.cost}</label>
                       <input id="item-cost" type="text" inputMode="decimal" autoComplete="off" dir="ltr" value={extras.cost} onChange={(e) => setExtras((p) => ({ ...p, cost: moneyText(e.target.value) }))} aria-describedby="item-cost-profit item-cost-hint" className="w-full px-6 py-4 bg-ui-bg border border-ui-input rounded-control text-ui-ink font-semibold focus:outline-none focus:border-ui-primary sm:max-w-[calc(50%-0.5rem)]" placeholder="0.00" />
@@ -1436,7 +1438,7 @@ function ItemsPageContent() {
                   <fieldset className="space-y-3 rounded-panel border border-ui-line p-4">
                     <legend className="px-1 text-sm font-semibold">{t.options}</legend>
                     <p className="text-xs text-ui-muted">{t.optionsHint}</p>
-                    {module.itemFields.cost && options.length > 0 && <p className="text-xs text-ui-muted">{t.optionCostHint}</p>}
+                    {showCost && options.length > 0 && <p className="text-xs text-ui-muted">{t.optionCostHint}</p>}
                     {showStock && options.length > 0 && (
                       <label className="flex items-start gap-3 rounded-control bg-ui-subtle p-3">
                         <input
@@ -1473,9 +1475,9 @@ function ItemsPageContent() {
                         </div>
                         <div
                           className={`grid items-end gap-2 ${
-                            showStock && stockByOption && module.itemFields.cost
+                            showStock && stockByOption && showCost
                               ? "grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-                              : (showStock && stockByOption) || module.itemFields.cost
+                              : (showStock && stockByOption) || showCost
                                 ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                                 : "grid-cols-[minmax(0,1fr)_auto]"
                           }`}
@@ -1484,7 +1486,7 @@ function ItemsPageContent() {
                             <label htmlFor={`option-${index}-price`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.price}</label>
                             <input id={`option-${index}-price`} type="number" dir="ltr" min={0} step="0.01" inputMode="decimal" value={option.price} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, price: e.target.value } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
                           </div>
-                          {module.itemFields.cost && (
+                          {showCost && (
                             <div className="min-w-0">
                               <label htmlFor={`option-${index}-cost`} className="mb-1 block text-xs font-semibold text-ui-muted">{t.optionCost}</label>
                               <input id={`option-${index}-cost`} type="text" dir="ltr" inputMode="decimal" autoComplete="off" value={option.cost ?? ""} aria-describedby={`option-${index}-profit`} onChange={(e) => setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, cost: moneyText(e.target.value) } : o)))} className="min-h-11 w-full min-w-0 rounded-control border border-ui-input bg-ui-bg px-3" />
@@ -1501,7 +1503,7 @@ function ItemsPageContent() {
                             {t.remove}
                           </button>
                         </div>
-                        {module.itemFields.cost && <ProfitLine id={`option-${index}-profit`} result={profitText(t, lang, option.price, option.cost ?? "", formData.currency)} />}
+                        {showCost && <ProfitLine id={`option-${index}-profit`} result={profitText(t, lang, option.price, option.cost ?? "", formData.currency)} />}
                       </div>
                     ))}
                     {options.length < 20 && (

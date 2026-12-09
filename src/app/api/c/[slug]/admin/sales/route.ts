@@ -5,13 +5,15 @@ import { getPriceConfig } from "@/lib/catalog/price";
 import { getModule } from "@/lib/modules/resolve";
 import { parseDeliveryConfig } from "@/lib/orders/delivery";
 import { parseInvoiceConfig } from "@/lib/orders/invoice";
-import { loadSalesCsv, loadSalesReport, parseRange, reportDisplay, shiftDay } from "@/lib/orders/sales";
+import { loadSalesCsv, loadSalesReport, parseRange, reportDisplay, shiftDay, withoutProfit } from "@/lib/orders/sales";
+import { seesCosts } from "@/lib/catalog/costs";
 import { beirutToday } from "@/lib/orders/validate";
 import { csvLabels } from "../_lib/csv-labels";
 
 /**
  * GET ?from=YYYY-MM-DD&to=YYYY-MM-DD: the sales report for those Beirut days (default: the last
  * 30 days). With &format=csv: every order of the range as a spreadsheet (&lang=ar for Arabic).
+ * Costs and profit are in both only for the owner.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (search.get("format") === "csv") {
     const lang = search.get("lang") === "ar" ? "ar" : "en";
     const def = getModule(catalog);
-    const csv = await loadSalesCsv(catalog.id, range, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost);
+    const csv = await loadSalesCsv(catalog.id, range, lang, csvLabels(lang, def.id), parseInvoiceConfig(settings?.invoice_config).prefix, def.itemFields.cost && seesCosts(auth.admin.role));
     return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
@@ -54,7 +56,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const areaKey = (area: string) => zoneByName.get(area.trim().toLowerCase()) ?? area.trim();
   const areaNames = Object.fromEntries(zones.map((zone) => [zone.id, { en: zone.name_en || zone.name_ar, ar: zone.name_ar || zone.name_en }]));
 
-  const report = await loadSalesReport(catalog.id, range, areaKey);
+  const full = await loadSalesReport(catalog.id, range, areaKey);
+  const report = seesCosts(auth.admin.role) ? full : withoutProfit(full);
   const display = reportDisplay(getPriceConfig(settings as Parameters<typeof getPriceConfig>[0]));
   return NextResponse.json({ report, display, areaNames, today }, { headers: { "Cache-Control": "no-store" } });
 }

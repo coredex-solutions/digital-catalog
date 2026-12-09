@@ -21,9 +21,9 @@ interface Member {
 
 const en = {
   roles: {
-    owner: { label: "Owner", description: "Everything, including settings, billing and the team." },
-    editor: { label: "Editor", description: "Items, categories, hours, FAQs and publishing. Not settings, billing or the team." },
-    viewer: { label: "Viewer", description: "Can look at everything but can't change anything." },
+    owner: { label: "Owner", description: "Everything, including settings, billing, the team, and costs and profit." },
+    editor: { label: "Editor", description: "Items, categories, hours, FAQs and publishing. Not settings, billing, the team, or costs and profit." },
+    viewer: { label: "Viewer", description: "Can look at everything except costs and profit, but can't change anything." },
   } as Record<Role, { label: string; description: string }>,
   loadError: "Could not load your team. Check your connection and reload.",
   genericError: "Something went wrong. Please try again.",
@@ -62,9 +62,9 @@ const en = {
 };
 const ar: typeof en = {
   roles: {
-    owner: { label: "صاحب الحساب", description: "كل شيء، بما في ذلك الإعدادات والباقة والفريق." },
-    editor: { label: "محرّر", description: "الأصناف والأقسام وساعات العمل والأسئلة الشائعة والنشر. دون الإعدادات والباقة والفريق." },
-    viewer: { label: "مشاهد", description: "يرى كل شيء لكن لا يستطيع تغيير أي شيء." },
+    owner: { label: "صاحب الحساب", description: "كل شيء، بما في ذلك الإعدادات والباقة والفريق والتكاليف والأرباح." },
+    editor: { label: "محرّر", description: "الأصناف والأقسام وساعات العمل والأسئلة الشائعة والنشر. دون الإعدادات والباقة والفريق والتكاليف والأرباح." },
+    viewer: { label: "مشاهد", description: "يرى كل شيء ما عدا التكاليف والأرباح، لكن لا يستطيع تغيير أي شيء." },
   },
   loadError: "تعذّر تحميل فريقك. تحقّق من اتصالك ثم أعد تحميل الصفحة.",
   genericError: "حدث خطأ. يُرجى المحاولة مرة أخرى.",

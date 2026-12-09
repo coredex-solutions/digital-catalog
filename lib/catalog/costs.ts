@@ -8,6 +8,13 @@
 
 import { parseItemPrice } from "./price";
 import { toWesternDigits } from "../utils/digits";
+import { isOwnerRole } from "../auth/roles";
+
+/**
+ * Only the owner sees and changes costs, and the profit worked out from them: editors and viewers
+ * get items, sales reports and spreadsheets without them.
+ */
+export const seesCosts = (role: unknown): boolean => isOwnerRole(role);
 
 export interface ItemCost {
   /** Per unit, for an item without options; null = not known */
